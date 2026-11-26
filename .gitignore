@@ -58,3 +58,18 @@ Thumbs.db
 .github/workflows/
 server/.env.bak-*
 dist-planet/
+
+# Kept out of the nightly code backup (backup-code.ps1)
+nul
+VAPT_REPORT_*.md
+my-claude-app/
+# one-off test scripts and screenshots (several contain login passwords)
+server/_check_*.mjs
+.claude/skills/run-ehajiri/.claude/
+.claude/skills/run-ehajiri/_*
+.claude/skills/run-ehajiri/verify_*.mjs
+.claude/skills/run-ehajiri/*.png
+# database dumps never go into git
+*.backup
+*.dump
+*.sql.gz
