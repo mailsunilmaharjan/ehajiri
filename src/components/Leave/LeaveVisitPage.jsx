@@ -33,7 +33,18 @@ const inNoFY = (d, list) => !list.some(fy => d >= String(fy.startDate).slice(0, 
 /* date picker that respects settings.defaultCalendar and settings.leaveBackdateEnabled —
    allowPast overrides the block regardless of that setting, for Admin Manual Posting
    (correcting/backfilling records is the whole point of that form; see its own callers). */
-const LeaveDateInput = ({ value, onChange, error, settings, allowPast, minDate }) => {
+/* Who sees other people's applications in the Leave / Office Visit lists. The
+   lists are already limited to the user's own scope (filteredLeaves /
+   filteredVisits), so this only decides whether the scope shows or just their
+   own rows. A Department Head with no department set has no scope to show.
+   Seeing a row grants nothing: edit, delete, recommend and approve have their
+   own checks. */
+const useSeesScope = () => {
+  const { currentUser, isManager, isDeptHead, isDeptIncharge } = useAuth();
+  return isManager || isDeptIncharge || (isDeptHead && !!String(currentUser?.department || '').trim());
+};
+
+const LeaveDateInput =({ value, onChange, error, settings, allowPast, minDate }) => {
   const blockPast = !allowPast && settings.leaveBackdateEnabled === false;
   if (settings.defaultCalendar === 'np') {
     return <NepaliDatePicker value={value} onChange={onChange} error={error} maxToday={false} minToday={blockPast} minDate={minDate} />;
@@ -202,6 +213,7 @@ const PURPOSES = [
 ══════════════════════════════════════════════════ */
 const LeavePanel = () => {
   const { currentUser, isManager, canManageStaff, isAdmin, isSuperAdmin } = useAuth();
+  const seesScope = useSeesScope();
   const { t, language } = useLanguage();
   const { settings, refreshSettings } = useSettings();
   const fd = makeDateFormatter(settings);
@@ -417,6 +429,16 @@ const LeavePanel = () => {
     const isOwnRow = !isAdmin && String(row.employeeId) === String(currentUser.id);
     const canApprove = amApprover && !isOwnRow && !dualRoleBlocked && (!isRecoCompulsoryLeave || !!row.recommendedBy || !recoConfigured);
     return { amApprover, amRecommender, canApprove, dualRoleBlocked, alreadyReco: !!row.recommendedBy };
+  };
+  // Whether the Edit form may change Status / Recommended By / Approved By.
+  // A manager can see and edit their whole scope, but only sets the outcome of
+  // an application they are connected to (own, recommender, approver, or
+  // already acted on).
+  const canSetLeaveOutcome = (row) => {
+    const me = String(currentUser.id);
+    return canManageStaff && (isAdmin || String(row.employeeId) === me
+      || isRecommenderForLeave(row.employeeId, row) || isApproverForLeave(row.employeeId, row)
+      || String(row.recommendedBy) === me || String(row.approvedBy) === me);
   };
   // Shared with the grid's actions column, right-click menu, and the
   // toolbar Edit button — same rule openEditFormLeave itself enforces
@@ -662,12 +684,8 @@ const LeavePanel = () => {
     if (showForApprovalLeave) {
       if (String(l.employeeId) === String(currentUser.id)) return false;
       if (!isRecommenderForLeave(l.employeeId, l) && !isApproverForLeave(l.employeeId, l)) return false;
-    } else if (!isManager && String(l.employeeId) !== String(currentUser.id)) {
-      return false;
-    } else if (!isAdmin && String(l.employeeId) !== String(currentUser.id)
-      && !isRecommenderForLeave(l.employeeId, l) && !isApproverForLeave(l.employeeId, l)
-      && String(l.recommendedBy) !== String(currentUser.id) && String(l.approvedBy) !== String(currentUser.id)) {
-      return false;   // someone else's application (any status) I am not the recommender/approver of — not listed
+    } else if (!seesScope && String(l.employeeId) !== String(currentUser.id)) {
+      return false;   // recommend/approve rights are decided per row, not here (see useSeesScope)
     }
     if (filterStatus.length > 0 && !filterStatus.includes(l.status)) return false;
     if (filterTypes.length > 0 && !filterTypes.includes(l.leaveTypeCode)) return false;
@@ -710,9 +728,7 @@ const LeavePanel = () => {
         && (s === 'all' || l.status === s);
     }
     const own = String(l.employeeId) === String(currentUser.id);
-    const hiddenPending = !isAdmin && !own && !isRecommenderForLeave(l.employeeId, l) && !isApproverForLeave(l.employeeId, l)
-      && String(l.recommendedBy) !== String(currentUser.id) && String(l.approvedBy) !== String(currentUser.id);
-    return (!isManager ? own : true) && !hiddenPending && (s === 'all' || l.status === s);
+    return (seesScope || own) && (s === 'all' || l.status === s);
   }).length;
 
   /* language-aware leave type name lookup */
@@ -1141,14 +1157,14 @@ const LeavePanel = () => {
                 </button>
               </>
             )}
-            {selectedLeaveIds.length === 1 && (
+            {selectedLeaveIds.length === 1 && displayLeaves.some(l => l.id === selectedLeaveIds[0] && canEditLeaveRow(l)) && (
             <button className="btn btn-sm btn-outline" disabled={selectedLeaveIds.length !== 1}
               onClick={() => { const row = displayLeaves.find(l => l.id === selectedLeaveIds[0]); if (row) openEditFormLeave(row); }}
               style={{ opacity: selectedLeaveIds.length === 1 ? 1 : 0.45, cursor: selectedLeaveIds.length === 1 ? 'pointer' : 'not-allowed' }}>
               ✏️ {t('Edit')}
             </button>
             )}
-            {selectedLeaveIds.length > 0 && (
+            {selectedLeaveIds.length > 0 && selectedLeaveIds.every(id => displayLeaves.some(l => l.id === id && canDeleteLeaveRow(l))) && (
             <button className="btn btn-sm btn-outline" disabled={!selectedLeaveIds.length} onClick={bulkDeleteLeaves}
               style={{ opacity: selectedLeaveIds.length ? 1 : 0.45, cursor: selectedLeaveIds.length ? 'pointer' : 'not-allowed' }}>
               🗑 {t('Delete')} {selectedLeaveIds.length ? `(${selectedLeaveIds.length})` : ''}
@@ -1392,9 +1408,9 @@ const LeavePanel = () => {
                   <div className="form-group">
                     <Lbl required>Status</Lbl>
                     <select value={editForm.status} onChange={e => setEF('status', e.target.value)}
-                      disabled={!canManageStaff}
-                      title={!canManageStaff ? 'Only an approver can change the status of your application' : undefined}
-                      className="form-control" style={{ fontSize:13, opacity: canManageStaff ? 1 : .65 }}>
+                      disabled={!canSetLeaveOutcome(editLeave)}
+                      title={!canSetLeaveOutcome(editLeave) ? 'Only the assigned recommender/approver can change the status of this application' : undefined}
+                      className="form-control" style={{ fontSize:13, opacity: canSetLeaveOutcome(editLeave) ? 1 : .65 }}>
                       <option value="pending">Pending</option>
                       <option value="approved">Approved</option>
                       <option value="rejected">Rejected</option>
@@ -1409,7 +1425,7 @@ const LeavePanel = () => {
                         onChange={v => setEF('recommendedBy', v)}
                         options={editEmpRecoAppr.recoOpts}
                         placeholder={editEmpRecoAppr.recoOpts.length === 0 ? 'No recommendator configured' : '— Select Recommendator —'}
-                        disabled={editEmpRecoAppr.recoOpts.length === 0} showAvatar />
+                        disabled={editEmpRecoAppr.recoOpts.length === 0 || !canSetLeaveOutcome(editLeave)} showAvatar />
                     </div>
                     <div className="form-group">
                       <Lbl>Recommended Date</Lbl>
@@ -1426,7 +1442,7 @@ const LeavePanel = () => {
                         onChange={v => setEF('approvedBy', v)}
                         options={editEmpRecoAppr.apprOpts}
                         placeholder={editEmpRecoAppr.apprOpts.length === 0 ? 'No approver configured' : '— Select Approver —'}
-                        disabled={editEmpRecoAppr.apprOpts.length === 0} showAvatar />
+                        disabled={editEmpRecoAppr.apprOpts.length === 0 || !canSetLeaveOutcome(editLeave)} showAvatar />
                     </div>
                     <div className="form-group">
                       <Lbl>Approved Date</Lbl>
@@ -2341,6 +2357,7 @@ const LeavePanel = () => {
 ══════════════════════════════════════════════════ */
 const VisitPanel = () => {
   const { currentUser, isManager, canManageStaff, isAdmin, isSuperAdmin } = useAuth();
+  const seesScope = useSeesScope();
   // Apply for Office Visit now opens the single, globally-shared modal (also
   // used by the floating "+" quick-action button) instead of this page's own
   // separate copy of the form — two copies had drifted out of sync before
@@ -2441,6 +2458,13 @@ const VisitPanel = () => {
     });
     setEditVisitErrors({});
     setEditVisit(row);
+  };
+  // See LeavePanel's identical canSetLeaveOutcome comment.
+  const canSetVisitOutcome = (row) => {
+    const me = String(currentUser.id);
+    return canManageStaff && (isAdmin || String(row.employeeId) === me
+      || isRecommenderForVisit(row.employeeId, row) || isApproverForVisit(row.employeeId, row)
+      || String(row.recommendedBy) === me || String(row.approvedBy) === me);
   };
   // Shared with the grid's actions column, right-click menu, and the
   // toolbar Edit button — see LeavePanel's identical canEditLeaveRow/
@@ -2581,12 +2605,8 @@ const VisitPanel = () => {
     if (showForApprovalVisit) {
       if (String(v.employeeId) === String(currentUser.id)) return false;
       if (!isRecommenderForVisit(v.employeeId, v) && !isApproverForVisit(v.employeeId, v)) return false;
-    } else if (!isManager && String(v.employeeId) !== String(currentUser.id)) {
-      return false;
-    } else if (!isAdmin && String(v.employeeId) !== String(currentUser.id)
-      && !isRecommenderForVisit(v.employeeId, v) && !isApproverForVisit(v.employeeId, v)
-      && String(v.recommendedBy) !== String(currentUser.id) && String(v.approvedBy) !== String(currentUser.id)) {
-      return false;   // someone else's application (any status) I am not the recommender/approver of — not listed
+    } else if (!seesScope && String(v.employeeId) !== String(currentUser.id)) {
+      return false;   // same rule as the Leave list (see useSeesScope)
     }
     if (filterStatus.length > 0 && !filterStatus.includes(v.status)) return false;
     if (ovEffFYs.length > 0) {
@@ -2621,9 +2641,7 @@ const VisitPanel = () => {
         && (s === 'all' || v.status === s);
     }
     const own = String(v.employeeId) === String(currentUser.id);
-    const hiddenPending = !isAdmin && !own && !isRecommenderForVisit(v.employeeId, v) && !isApproverForVisit(v.employeeId, v)
-      && String(v.recommendedBy) !== String(currentUser.id) && String(v.approvedBy) !== String(currentUser.id);
-    return (!isManager ? own : true) && !hiddenPending && (s === 'all' || v.status === s);
+    return (seesScope || own) && (s === 'all' || v.status === s);
   }).length;
 
   /* ── Bulk actions (checkbox toolbar, near Search) — see LeavePanel's
@@ -2761,14 +2779,14 @@ const VisitPanel = () => {
                 </button>
               </>
             )}
-            {selectedVisitIds.length === 1 && (
+            {selectedVisitIds.length === 1 && displayVisits.some(v => v.id === selectedVisitIds[0] && canEditVisitRow(v)) && (
             <button className="btn btn-sm btn-outline" disabled={selectedVisitIds.length !== 1}
               onClick={() => { const row = displayVisits.find(v => v.id === selectedVisitIds[0]); if (row) openEditFormVisit(row); }}
               style={{ opacity: selectedVisitIds.length === 1 ? 1 : 0.45, cursor: selectedVisitIds.length === 1 ? 'pointer' : 'not-allowed' }}>
               ✏️ {t('Edit')}
             </button>
             )}
-            {selectedVisitIds.length > 0 && (
+            {selectedVisitIds.length > 0 && selectedVisitIds.every(id => displayVisits.some(v => v.id === id && canDeleteVisitRow(v))) && (
             <button className="btn btn-sm btn-outline" disabled={!selectedVisitIds.length} onClick={bulkDeleteVisits}
               style={{ opacity: selectedVisitIds.length ? 1 : 0.45, cursor: selectedVisitIds.length ? 'pointer' : 'not-allowed' }}>
               🗑 {t('Delete')} {selectedVisitIds.length ? `(${selectedVisitIds.length})` : ''}
@@ -3389,9 +3407,9 @@ const VisitPanel = () => {
                   <div className="form-group">
                     <Lbl required>Status</Lbl>
                     <select value={editVisitForm.status} onChange={e => setEVF('status', e.target.value)}
-                      disabled={!canManageStaff}
-                      title={!canManageStaff ? 'Only an approver can change the status of your application' : undefined}
-                      className="form-control" style={{ fontSize:13, opacity: canManageStaff ? 1 : .65 }}>
+                      disabled={!canSetVisitOutcome(editVisit)}
+                      title={!canSetVisitOutcome(editVisit) ? 'Only the assigned recommender/approver can change the status of this application' : undefined}
+                      className="form-control" style={{ fontSize:13, opacity: canSetVisitOutcome(editVisit) ? 1 : .65 }}>
                       <option value="pending">Pending</option>
                       <option value="approved">Approved</option>
                       <option value="rejected">Rejected</option>
@@ -3406,7 +3424,7 @@ const VisitPanel = () => {
                         onChange={v => setEVF('recommendedBy', v)}
                         options={editEmpRecoAppr.recoOpts}
                         placeholder={editEmpRecoAppr.recoOpts.length === 0 ? 'No recommendator configured' : '— Select Recommendator —'}
-                        disabled={editEmpRecoAppr.recoOpts.length === 0} showAvatar />
+                        disabled={editEmpRecoAppr.recoOpts.length === 0 || !canSetVisitOutcome(editVisit)} showAvatar />
                     </div>
                     <div className="form-group">
                       <Lbl>Recommended Date</Lbl>
@@ -3423,7 +3441,7 @@ const VisitPanel = () => {
                         onChange={v => setEVF('approvedBy', v)}
                         options={editEmpRecoAppr.apprOpts}
                         placeholder={editEmpRecoAppr.apprOpts.length === 0 ? 'No approver configured' : '— Select Approver —'}
-                        disabled={editEmpRecoAppr.apprOpts.length === 0} showAvatar />
+                        disabled={editEmpRecoAppr.apprOpts.length === 0 || !canSetVisitOutcome(editVisit)} showAvatar />
                     </div>
                     <div className="form-group">
                       <Lbl>Approved Date</Lbl>
