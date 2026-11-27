@@ -11,6 +11,7 @@ import { Empty, Sheet, Spinner, useMT } from './kit.jsx';
 import { DateField } from './fields.jsx';
 import { ExchangeSheet, ExchangeTab } from './MobileExchange.jsx';
 import { useStaffScope } from './MobileScope.jsx';
+import { matchesDeviceId, matchesStaffSearch } from '../utils/staffSearch.js';
 
 /* Duty Roster on the phone.
    "My Duty"  : the shifts assigned to me, current and upcoming first (everyone).
@@ -68,7 +69,7 @@ function RosterForm({ row, shifts, staff, onClose, onSaved, canDel }) {
   const pickable = Object.values(shifts).filter(s => s.active !== false
     && (!sq.trim() || shiftIds.includes(String(s.id)) || String(s.name || '').toLowerCase().includes(sq.trim().toLowerCase())));
   const people = useMemo(() => staff
-    .filter(e => !q.trim() || [e.fullName, e.employeeId, e.department].filter(Boolean).join(' ').toLowerCase().includes(q.trim().toLowerCase())).slice(0, 60), [staff, q]);
+    .filter(e => !q.trim() || [e.fullName, e.employeeId, e.department].filter(Boolean).join(' ').toLowerCase().includes(q.trim().toLowerCase()) || matchesDeviceId(e, q)).slice(0, 60), [staff, q]);
   const toggleShift = (id) => setShiftIds(p => (p.includes(id) ? p.filter(x => x !== id) : [...p, id]));
   const toggleDay = (d) => setOffDays(p => (p.includes(d) ? p.filter(x => x !== d) : [...p, d]));
 
@@ -217,7 +218,7 @@ function MyDuty({ mt, fd, today, onExchanged }) {
       const names = String(d.shiftName || '').split(/\r?\n/).filter(x => x && x !== '—');
       const kind = kindOf(d, exDates.has(d.dateStr)); const K = kind ? KIND[kind] : null;
       const tag = d.isPublicHoliday ? (d.holidayName || mt('Holiday')) : d.leave ? mt('Leave') : null;
-      const canEx = d.dateStr >= today && !d.isWeekend && !tag && kind !== 'dayoff' && kind !== 'nightoff' && d.hasRoster;
+      const canEx = d.dateStr >= today && !d.isWeekend && !tag && kind !== 'dayoff' && kind !== 'nightoff';   // without a roster the Default Shift is the duty
       const wd = WD[new Date(d.dateStr + 'T00:00:00').getDay()];
       return (
         <div key={d.dateStr} ref={isToday ? todayRef : undefined} className={`m-roster m-z${i % 2}`}
@@ -273,7 +274,7 @@ export default function MobileRoster() {
     .sort((a, b) => String(a.dateFrom).localeCompare(String(b.dateFrom)));
   const team = (rows || [])
     .filter(r => String(r.dateTo || '').slice(0, 10) >= today
-      && (!q.trim() || [r.employeeName, r.staffId, r.department].filter(Boolean).join(' ').toLowerCase().includes(q.trim().toLowerCase())))
+      && (!q.trim() || [r.employeeName, r.staffId, r.department].filter(Boolean).join(' ').toLowerCase().includes(q.trim().toLowerCase()) || matchesDeviceId(r, q)))
     .sort((a, b) => String(a.dateFrom).localeCompare(String(b.dateFrom)) || String(a.employeeName).localeCompare(String(b.employeeName)));
 
   return (

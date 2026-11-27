@@ -11,6 +11,7 @@ import TripBar from './MobileTripBar.jsx';
 import { useNotifications } from '../components/Notifications/AttendanceToasts.jsx';
 import { Empty, Icon, Sheet, Spinner, useMT } from './kit.jsx';
 import { DateField } from './fields.jsx';
+import { matchesStaffSearch } from '../utils/staffSearch.js';
 
 /* Tasks and Field Visits on the phone: a card list (unseen ones blink), a detail sheet with remarks, a New/Edit form and an
    "Add remark" form. Uses the same server routes as the website's Task page, so rules and notifications are identical. */
@@ -34,7 +35,7 @@ function StatusPill({ s }) {
 function ListPick({ title, items, selected, multi, onDone, onClose }) {
   const mt = useMT();
   const [q, setQ] = useState(''); const [sel, setSel] = useState(new Set((selected || []).map(String)));
-  const shown = q.trim() ? items.filter(i => `${i.label} ${i.sub || ''}`.toLowerCase().includes(q.trim().toLowerCase())) : items;
+  const shown = q.trim() ? items.filter(i => `${i.label} ${i.sub || ''}`.toLowerCase().includes(q.trim().toLowerCase()) || matchesStaffSearch(q.trim(), i.label, i.value)) : items;
   const toggle = (v) => { if (!multi) { onDone([v]); return; } setSel(s => { const n = new Set(s); n.has(v) ? n.delete(v) : n.add(v); return n; }); };
   return createPortal(
     <div className="m-pick-back" onClick={onClose}>

@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import FloatingPanel from './FloatingPanel.jsx';
 import { SEARCH_ICON } from './FloatingPanel.icons.jsx';
+import { matchesStaffSearch } from '../../utils/staffSearch.js';
 
 /* ── Multi-Checkbox Select — value is a string[]; empty = "All".
    Pass `single` to cap it at one pick (checking a new option replaces the
@@ -18,7 +19,7 @@ const MultiCheckSelect = ({ label, value, onChange, options, displayFn, placehol
     document.addEventListener('mousedown', h);
     return () => document.removeEventListener('mousedown', h);
   }, []);
-  const filtered = srch ? options.filter(o => o.toLowerCase().includes(srch.toLowerCase())) : options;
+  const filtered = srch ? options.filter(o => matchesStaffSearch(srch, o)) : options;
   // "All" is always row 0 in the navigable list, followed by the filtered options
   const navItems = [null, ...filtered];
   itemRefs.current = [];

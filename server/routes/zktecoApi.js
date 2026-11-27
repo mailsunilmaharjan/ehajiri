@@ -25,6 +25,7 @@ import express from 'express';
 import pool    from '../db.js';
 import { requireRole } from '../middleware/roleGuard.js';
 import { logError } from '../utils/logError.js';
+import { LOG_KIND_SQL, describeLogRow } from '../utils/punchVerify.js';
 import { syncEmailDirectory } from '../services/directorySync.js';
 
 const canManageDevices = requireRole('admin', 'branchManager', 'superAdmin');
@@ -1703,11 +1704,11 @@ router.get('/logs', async (req, res) => {
     const countRes=await pool.query(`SELECT COUNT(*) FROM zkteco_attendance_logs l ${where}`,params);
     const total=parseInt(countRes.rows[0].count);
     const dataRes=await pool.query(
-      `SELECT l.*,u.full_name AS employee_name FROM zkteco_attendance_logs l
+      `SELECT l.*,u.full_name AS employee_name,${LOG_KIND_SQL} AS kind FROM zkteco_attendance_logs l
        LEFT JOIN users u ON u.id=l.employee_id ${where} ORDER BY l.check_time DESC
        LIMIT $${p++} OFFSET $${p}`,
       [...params,limit,offset]);
-    res.json({ total,page,limit,rows:dataRes.rows });
+    res.json({ total,page,limit,rows:dataRes.rows.map(describeLogRow) });
   } catch (err) { res.status(500).json({ error:err.message }); }
 });
 

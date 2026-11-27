@@ -359,6 +359,7 @@ const translations = {
 
   // Attendance sub-menu items
   'Daily Attendance Report': 'दैनिक हाजिरी प्रतिवेदन',
+  'Multiple Raw Logs': 'बहु कच्चा लग',
   'Half Monthly Report': 'अर्ध मासिक प्रतिवेदन',
   'Monthly Report': 'मासिक प्रतिवेदन',
   'Yearly Report': 'वार्षिक प्रतिवेदन',

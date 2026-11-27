@@ -2,6 +2,7 @@
 import api from '../api/client.js';
 import { useAuth } from './AuthContext.jsx';
 import { getNepalTodayISO } from '../utils/dateUtils.js';
+import { setStaffDirectory } from '../utils/staffSearch.js';
 
 const DataContext = createContext(null);
 
@@ -49,6 +50,9 @@ export const DataProvider = ({ children }) => {
   /* Bumped whenever duty roster is mutated — attendance components watch this to auto-refetch */
   const [rosterVersion, setRosterVersion] = useState(0);
   const bumpRosterVersion = useCallback(() => setRosterVersion(v => v + 1), []);
+
+  /* lets every staff drop-down search by Attendance Device ID */
+  useEffect(() => { setStaffDirectory(employees); }, [employees]);
 
   /* ── Role-scoped views ─────────────────────────────────────────────────────
      filteredEmployees  → employees visible to the current user's scope

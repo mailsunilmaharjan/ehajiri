@@ -3,6 +3,7 @@ import { useAuth } from '../context/AuthContext.jsx';
 import { useData } from '../context/DataContext.jsx';
 import Avatar from '../components/Common/Avatar.jsx';
 import { Empty, Sheet, useMT } from './kit.jsx';
+import { matchesDeviceId } from '../utils/staffSearch.js';
 
 /* "Whose data am I looking at?" for managers on the phone.
    Admin sees everyone, a Branch Manager sees their branch, a Department Head their department… exactly the people the website
@@ -34,7 +35,7 @@ function PickSheet({ scope, setScope, allowAll, onClose }) {
   const { currentUser } = useAuth();
   const S = useStaffScope();
   const [q, setQ] = useState('');
-  const rows = S.list.filter(e => inScope(e, scope) && (!q.trim() || [e.fullName, e.employeeId, e.position, e.department].filter(Boolean).join(' ').toLowerCase().includes(q.trim().toLowerCase()))).slice(0, 150);
+  const rows = S.list.filter(e => inScope(e, scope) && (!q.trim() || [e.fullName, e.employeeId, e.position, e.department].filter(Boolean).join(' ').toLowerCase().includes(q.trim().toLowerCase()) || matchesDeviceId(e, q))).slice(0, 150);
   const Pick = ({ k, label, opts }) => (
     <div className="m-field" style={{ flex: 1, minWidth: 0, marginBottom: 8 }}><label>{label}</label>
       <select className="m-input" value={scope[k]} onChange={e => setScope({ ...scope, [k]: e.target.value })}><option value="">{mt('All')}</option>{opts.map(o => <option key={o} value={o}>{o}</option>)}</select></div>

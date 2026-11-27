@@ -4,6 +4,7 @@ import { useData } from '../../context/DataContext.jsx';
 import useSaveShortcut from '../../hooks/useSaveShortcut.js';
 import api from '../../api/client.js';
 import SaveButton from '../Common/SaveButton.jsx';
+import { matchesDeviceId } from '../../utils/staffSearch.js';
 
 /* ─────────────────────────────────────────────────────────────────────────
    Role metadata
@@ -267,7 +268,7 @@ const StaffOverrideSection = ({ employees, saved, onSave }) => {
 
   const activeEmp = useMemo(() => (employees || []).filter(e => e.active !== false), [employees]);
   const filtered  = useMemo(() =>
-    search ? activeEmp.filter(e => e.fullName?.toLowerCase().includes(search.toLowerCase())) : [],
+    search ? activeEmp.filter(e => e.fullName?.toLowerCase().includes(search.toLowerCase()) || matchesDeviceId(e, search)) : [],
   [activeEmp, search]);
 
   const selectEmp = (id) => {
@@ -472,7 +473,7 @@ const StaffRoleAssignment = ({ employees, updateEmployee }) => {
   const active = useMemo(() =>
     (employees || [])
       .filter(e => e.active !== false)
-      .filter(e => !search ||
+      .filter(e => !search || matchesDeviceId(e, search) ||
         e.fullName?.toLowerCase().includes(search.toLowerCase()) ||
         e.department?.toLowerCase().includes(search.toLowerCase()) ||
         e.branch?.toLowerCase().includes(search.toLowerCase()))

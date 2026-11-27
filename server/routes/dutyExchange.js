@@ -15,14 +15,32 @@ const todayNepal = () => new Date(Date.now() + (5 * 60 + 45) * 60000).toISOStrin
 const isAdminRole = (r) => r === 'admin' || r === 'superAdmin';
 const PATH = '/m/roster?tab=exchange';
 
-/** What a person works on one date: { off:true } for a weekend, { ids:[…], label } for shift(s), null when nothing is rostered. */
-function dutyOf(map, empId, date) {
-  const eff = getEffectiveRoster(map, empId, date);
-  if (!eff) return null;
+/** What people work on a date when no roster is assigned: the company weekend, else their own shift
+ *  or the Default Shift. Returns Map empId → duty. */
+async function defaultDuties(empIds, date) {
   const dayKey = DAY_KEYS[new Date(date + 'T00:00:00Z').getUTCDay()];
-  if (eff.hasExactEntry && (eff.offDays || []).includes(dayKey)) return { off: true, label: 'Weekend' };
+  const [{ rows }, { rows: [wk] }] = await Promise.all([
+    pool.query(`
+      SELECT u.id, COALESCE(s.id, d.id) AS "shiftId", COALESCE(s.name, d.name) AS name
+      FROM users u
+      LEFT JOIN shifts s ON s.code = u.shift
+      LEFT JOIN LATERAL (SELECT * FROM shifts WHERE make_default = TRUE LIMIT 1) d ON TRUE
+      WHERE u.id = ANY($1::int[])`, [empIds]),
+    pool.query(`SELECT weekends FROM weekend_history WHERE effective_date <= $1 ORDER BY effective_date DESC, id DESC LIMIT 1`, [date]),
+  ]);
+  const weekend = (wk?.weekends || ['Sat']).includes(dayKey);
+  return new Map(rows.map(r => [r.id, weekend ? { off: true, label: 'Weekend' } : r.shiftId ? { ids: [r.shiftId], label: r.name, isOff: false } : null]));
+}
+
+/** What a person works on one date: { off:true } for a weekend, { ids:[…], label } for shift(s).
+ *  Without a roster for that date it is their default duty (null only when no shift exists at all). */
+function dutyOf(map, empId, date, defaults) {
+  const eff = getEffectiveRoster(map, empId, date);
+  if (!eff) return defaults.get(empId) || null;
+  const dayKey = DAY_KEYS[new Date(date + 'T00:00:00Z').getUTCDay()];
+  if ((eff.offDays || []).includes(dayKey)) return { off: true, label: 'Weekend' };
   const ids = eff.duties ? eff.duties.map(d => d.id) : (eff.shiftId ? [eff.shiftId] : []);
-  if (!ids.length) return null;
+  if (!ids.length) return defaults.get(empId) || null;
   return { ids, label: String(eff.shiftName || '').replace(/\n/g, ' + '), isOff: !!eff.isOff };
 }
 
@@ -96,7 +114,8 @@ router.get('/candidates', async (req, res) => {
         WHERE active = TRUE AND id <> $1 AND department = $2 AND ($3::text IS NULL OR $3 = '' OR branch = $3) ORDER BY full_name`,
       [me.id, me.department, me.branch || null]);
     const map = await loadRosterMap(date, date);
-    res.json(rows.map(u => ({ ...u, duty: dutyOf(map, u.id, date) })).filter(u => u.duty));
+    const defaults = await defaultDuties(rows.map(u => u.id), date);
+    res.json(rows.map(u => ({ ...u, duty: dutyOf(map, u.id, date, defaults) })).filter(u => u.duty));
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
@@ -133,8 +152,9 @@ router.post('/', async (req, res) => {
          AND (requester_id = ANY($2::int[]) OR partner_id = ANY($2::int[])) LIMIT 1`, [date, [me.id, partner.id]]);
     if (dup.rows.length) return res.status(409).json({ error: 'One of you already has an exchange waiting for that day.' });
     const map = await loadRosterMap(date, date);
-    const a = dutyOf(map, me.id, date), b = dutyOf(map, partner.id, date);
-    if (!a || !b) return res.status(400).json({ error: 'Both of you need a duty roster on that day.' });
+    const defaults = await defaultDuties([me.id, partner.id], date);
+    const a = dutyOf(map, me.id, date, defaults), b = dutyOf(map, partner.id, date, defaults);
+    if (!a || !b) return res.status(400).json({ error: 'Both of you need a duty on that day.' });
     const { rows: [row] } = await pool.query(
       `INSERT INTO duty_exchange_requests (requester_id, partner_id, duty_date, requester_duty, partner_duty, reason)
        VALUES ($1,$2,$3,$4,$5,$6) RETURNING id`, [me.id, partner.id, date, a.label, b.label, String(reason || '').slice(0, 500)]);
@@ -193,7 +213,8 @@ router.post('/:id/approve', async (req, res) => {
     if (!(await myRights(req.user, r)).canApprove) { client.release(); return res.status(403).json({ error: 'You cannot approve this request.' }); }
     if (r.date < todayNepal()) { client.release(); return res.status(409).json({ error: 'That day has already passed.' }); }
     const map = await loadRosterMap(r.date, r.date);
-    const a = dutyOf(map, r.requesterId, r.date), b = dutyOf(map, r.partnerId, r.date);
+    const defaults = await defaultDuties([r.requesterId, r.partnerId], r.date);
+    const a = dutyOf(map, r.requesterId, r.date, defaults), b = dutyOf(map, r.partnerId, r.date, defaults);
     if (!a || !b) { client.release(); return res.status(409).json({ error: 'One of them no longer has a duty on that day.' }); }
     const by = req.user.fullName || req.user.username || 'Admin';
     await client.query('BEGIN');

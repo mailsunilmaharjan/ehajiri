@@ -29,6 +29,7 @@ import { bsStr, isIsoDate, addDays } from '../../services/accounts/nepaliDate.js
 import { currentQty } from '../../services/accounts/stock.js';
 import { confirmPassword, adminApproval } from '../../services/accounts/authz.js';
 import { syncDocTasks } from '../../services/accounts/docTasks.js';
+import { currentNameSql, applyCurrentName } from '../../services/accounts/quoteName.js';
 import { saveImage, removeImage, serveImage } from '../../services/accounts/files.js';
 import { systemAccount } from './accounts.js';
 import { cleanSerials } from './items.js';
@@ -66,12 +67,14 @@ export async function getDoc(did, run = dbRun) {
   const d = await run.one(
     'SELECT d.*, f.name AS fy, r.doc_no AS ref_doc_no, r.doc_type AS ref_doc_type, ca.name AS cash_account,'
     + ' v.voucher_no, p.email AS party_email, COALESCE(p.whatsapp, p.phone) AS party_phone, p.phone AS party_mobile, p.whatsapp AS party_whatsapp, p.contact_person AS party_contact, p.credit_days AS party_credit_days,'
-    + ' pv.voucher_no AS pay_voucher_no, pv.status AS pay_voucher_status'
+    + ' pv.voucher_no AS pay_voucher_no, pv.status AS pay_voucher_status,'
+    + ` ${currentNameSql('d')} AS current_name`
     + ' FROM acc_docs d JOIN acc_fiscal_years f ON f.id = d.fy_id'
     + ' LEFT JOIN acc_docs r ON r.id = d.ref_doc_id LEFT JOIN acc_ledgers ca ON ca.id = d.cash_account_id'
     + ' LEFT JOIN acc_vouchers v ON v.id = d.voucher_id LEFT JOIN acc_ledgers p ON p.id = d.party_id'
     + ' LEFT JOIN acc_vouchers pv ON pv.id = d.pay_voucher_id WHERE d.id = %s', [did]);
   if (!d) bad('Document not found.', 404);
+  applyCurrentName(d);
   d.doc_date_bs = bsStr(d.doc_date);
   d.type_name = DOCS[d.doc_type].name;
   if (d.doc_type === 'QT') {
@@ -138,14 +141,15 @@ router.get('/docs', ah(async (req, res) => {
     + ' (SELECT c.status FROM acc_cheques c WHERE c.doc_id = d.id ORDER BY c.id DESC LIMIT 1) AS cheque_status,'
     + " (SELECT COALESCE(array_agg(DISTINCT rr.assigned_to), '{}') FROM acc_reminders rr LEFT JOIN tasks tk ON tk.id = rr.task_id"
     + "   WHERE rr.doc_id = d.id AND rr.kind = 'followup' AND rr.status = 'open' AND rr.assigned_to IS NOT NULL AND COALESCE(tk.status, 'pending') NOT IN ('completed','cancelled')) AS task_users,"
-    + ' pa.phone AS party_mobile, pa.whatsapp AS party_whatsapp, pa.contact_person AS party_contact, pa.transport_name AS party_transport_name, pa.transport_phone AS party_transport_phone, pa.transport_address AS party_transport_address'
+    + ' pa.phone AS party_mobile, pa.whatsapp AS party_whatsapp, pa.contact_person AS party_contact, pa.transport_name AS party_transport_name, pa.transport_phone AS party_transport_phone, pa.transport_address AS party_transport_address,'
+    + ` ${currentNameSql('d')} AS current_name`
     + ' FROM acc_docs d LEFT JOIN acc_docs r ON r.id = d.ref_doc_id LEFT JOIN acc_ledgers pa ON pa.id = d.party_id'
     + ' LEFT JOIN acc_ledgers ca ON ca.id = d.cash_account_id LEFT JOIN acc_vouchers pv ON pv.id = d.pay_voucher_id'
     + ' LEFT JOIN users u ON u.username = COALESCE(d.updated_by, d.created_by)'
     + ' LEFT JOIN users cu ON cu.username = d.created_by'
     + ` WHERE ${where.join(' AND ')} ORDER BY d.doc_date DESC, d.id DESC`, params)).rows;
   const noMail = (s) => (s ? String(s).split('@')[0] : s);     // a name, never an e-mail address
-  for (const r of rows) { r.doc_date_bs = bsStr(r.doc_date); r.saved_by_name = noMail(r.saved_by_name); r.created_by_name = noMail(r.created_by_name); }
+  for (const r of rows) { applyCurrentName(r); r.doc_date_bs = bsStr(r.doc_date); r.saved_by_name = noMail(r.saved_by_name); r.created_by_name = noMail(r.created_by_name); }
   res.json(rows);
 }));
 

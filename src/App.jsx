@@ -70,6 +70,7 @@ const Settings               = lazy(() => import('./components/Settings/Settings
 const LicensePage            = lazy(() => import('./components/Settings/LicensePage.jsx'));
 const RoleManagement         = lazy(() => import('./components/Settings/RoleManagement.jsx'));
 const DailyAttendanceReport    = lazy(() => import('./components/Attendance/DailyAttendanceReport.jsx'));
+const MultipleRawLogsReport    = lazy(() => import('./components/Attendance/MultipleRawLogsReport.jsx'));
 const HalfMonthlyReport       = lazy(() => import('./components/Attendance/HalfMonthlyReport.jsx'));
 const MonthlyReport           = lazy(() => import('./components/Attendance/MonthlyReport.jsx'));
 const StaffLedger             = lazy(() => import('./components/Attendance/StaffLedger.jsx'));
@@ -282,6 +283,9 @@ const App = () => {
 
       <Route path="/attendance/reports/daily" element={
         <Protected pageKey="attendanceDaily"><DailyAttendanceReport /></Protected>
+      } />
+      <Route path="/attendance/reports/raw-logs" element={
+        <Protected pageKey="attendanceDaily"><MultipleRawLogsReport /></Protected>
       } />
       <Route path="/attendance/reports/half-monthly" element={
         <Protected pageKey="attendanceHalfMonthly"><HalfMonthlyReport /></Protected>

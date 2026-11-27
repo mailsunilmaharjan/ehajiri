@@ -19,6 +19,7 @@ import React, { useState, useRef, useEffect } from 'react';
 import Avatar from './Avatar.jsx';
 import FloatingPanel from './FloatingPanel.jsx';
 import { SEARCH_ICON } from './FloatingPanel.icons.jsx';
+import { matchesStaffSearch } from '../../utils/staffSearch.js';
 
 /* ── Checkbox row item ─────────────────────────────────────── */
 const OptionRow = ({ label, sub, photo, showAvatar, checked, highlighted, stripeBg, onClick, onMouseEnter, itemRef }) => {
@@ -108,7 +109,7 @@ const SearchableCheckSelect = ({
   }, [open]);
 
   const filtered = options.filter(o =>
-    o.label.toLowerCase().includes(search.toLowerCase())
+    matchesStaffSearch(search, o.label, o.value)
   );
   // "All" is always row 0 in the navigable list, followed by the filtered options
   const navItems = [{ value: '', label: allLabel }, ...filtered];

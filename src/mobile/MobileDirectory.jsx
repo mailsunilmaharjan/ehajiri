@@ -40,7 +40,7 @@ function StaffList() {
   const [q, setQ] = useState(''); const [open, setOpen] = useState(null); const [more, setMore] = useState(SHOW);
   const [adding, setAdding] = useState(false); const [enrol, setEnrol] = useState(null);
   const all = useMemo(() => ((filteredEmployees && filteredEmployees.length ? filteredEmployees : employees) || []).filter(e => e.active !== false), [filteredEmployees, employees]);
-  const list = all.filter(e => has(q, e.fullName, e.employeeId, e.position, e.department, e.branch, e.phone));
+  const list = all.filter(e => has(q, e.fullName, e.employeeId, e.position, e.department, e.branch, e.phone, e.deviceId));
   return (<>
     {isAdmin && <button className="m-btn m-block m-ok" style={{ marginBottom: 10 }} onClick={() => setAdding(true)}>＋ {mt('Add Staff')}</button>}
     <Search value={q} onChange={v => { setQ(v); setMore(SHOW); }} />

@@ -14,7 +14,6 @@ import { downloadBlob } from '../../utils/printHelper.js';
 
 /* ═══ constants ══════════════════════════════════════════════ */
 const PRIV_LABELS   = { 0:'User',1:'Enroller',2:'Manager',6:'Admin',14:'Super Admin' };
-const VERIFY_LABELS = { 0:'Password/FP',1:'Fingerprint',2:'Password',3:'Card',15:'Face' };
 const INOUT_LABELS  = { 0:'Check In',1:'Check Out',2:'Break Out',3:'Break In',4:'OT In',5:'OT Out' };
 const FINGER_LABELS = ['Right Pinky','Right Ring','Right Middle','Right Index','Right Thumb',
                        'Left Thumb','Left Index','Left Middle','Left Ring','Left Pinky'];
@@ -837,13 +836,14 @@ const StandAloneDeviceSettings = () => {
 
   // These logs are read straight from zkteco_attendance_logs (the same table
   // the ADMS-push pipeline writes to), filtered to standalone devices — so
-  // field names follow that table's convention (pin/check_type/verify_type).
+  // field names follow that table's convention (pin/work_code); verify_label
+  // and punch_state are worked out by the server (utils/punchVerify.js).
   const logColumns = [
     { field:'device_name',  header:L('डिभाइस','Device') },
     { field:'pin',          header:'Enroll #', width:90 },
     { field:'check_time',   header:L('समय','Time'), render:v => v ? new Date(v).toLocaleString() : '—' },
-    { field:'verify_type',  header:'Verify', width:100, render:v => <Badge>{VERIFY_LABELS[v] || v}</Badge> },
-    { field:'check_type',   header:'In/Out', width:100, render:v => <Badge color="#7c3aed" bg="#f3e8ff" border="#d8b4fe">{INOUT_LABELS[v] || v}</Badge> },
+    { field:'verify_label', header:'Verify', width:100, render:v => <Badge>{v}</Badge> },
+    { field:'punch_state',  header:'In/Out', width:100, render:v => v == null || v === 255 ? '—' : <Badge color="#7c3aed" bg="#f3e8ff" border="#d8b4fe">{INOUT_LABELS[v] || v}</Badge> },
     { field:'work_code',    header:'Work Code', width:90 },
   ];
 

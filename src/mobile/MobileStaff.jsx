@@ -5,6 +5,7 @@ import { useData } from '../context/DataContext.jsx';
 import Avatar from '../components/Common/Avatar.jsx';
 import { getNepalTodayISO } from '../utils/dateUtils.js';
 import { Empty, Spinner, useMT } from './kit.jsx';
+import { matchesDeviceId } from '../utils/staffSearch.js';
 
 /* Where is everyone right now — Office | Field Visit | On Leave | On Office Visit.
    Data = today's daily attendance (leave / office-visit flags, same scope as the website) + today's field-visit trips.
@@ -50,7 +51,7 @@ export function StaffStatusList({ people, status, rows, sessions, loaded, initia
   const st = (e) => status[e.id] || 'office';
   const counts = { all: people.length };
   Object.keys(STATUS).forEach(k => { counts[k] = people.filter(e => st(e) === k).length; });
-  const list = people.filter(e => (f === 'all' || st(e) === f) && (!q.trim() || [e.fullName, e.employeeId, e.position, e.department].filter(Boolean).join(' ').toLowerCase().includes(q.trim().toLowerCase())));
+  const list = people.filter(e => (f === 'all' || st(e) === f) && (!q.trim() || [e.fullName, e.employeeId, e.position, e.department].filter(Boolean).join(' ').toLowerCase().includes(q.trim().toLowerCase()) || matchesDeviceId(e, q)));
   return (<>
     <div className="m-row" style={{ gap: 6, flexWrap: 'wrap', marginBottom: 8 }}>
       {[['all', 'All'], ...Object.entries(STATUS).map(([k, v]) => [k, v.label])].map(([k, l]) => (

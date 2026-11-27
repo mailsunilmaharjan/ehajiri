@@ -13,6 +13,8 @@ import StaffDropdown   from '../Common/StaffDropdown.jsx';
 import useDateFormat   from '../../hooks/useDateFormat.js';
 import { adToBS, bsToAD, getBSDays, getNepalNow, getNepalTodayISO, BS_MONTHS_EN, toNepaliDigits } from '../../utils/dateUtils.js';
 import MultiCheckSelect from '../Common/MultiCheckSelect.jsx';
+import { unrosteredShift } from '../../utils/defaultShift.js';
+import { matchesStaffSearch } from '../../utils/staffSearch.js';
 
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
@@ -141,6 +143,7 @@ const RosterMenuBtn = ({ active, onSelect }) => {
 
 /* ── "+ Create Roster" dropdown — Date Range vs Calendar View ─── */
 const CREATE_ROSTER_MENU = [
+  { key: 'deptRange', icon: '🏢', label: 'Date Range Department Wise' },
   { key: 'range',    icon: '📅', label: 'Date Range Staff Wise' },
   { key: 'calendar', icon: '🗓️', label: 'Calendar View Staff Wise' },
 ];
@@ -816,6 +819,166 @@ const CreateRosterModal = ({ employees, shifts, currentUser, onClose, onSaved })
 };
 
 /* ══════════════════════════════════════════════════════════════
+   Create Roster — Department Wise (date range)
+   Same form as Staff Wise, but every ticked staff member of the chosen
+   department(s) gets the roster. Saved as one ordinary entry per person.
+══════════════════════════════════════════════════════════════ */
+const CreateDeptRosterModal = ({ employees, shifts, currentUser, onClose, onSaved }) => {
+  const { settings } = useSettings();
+  const defaultRange = getDefaultDateRange(settings.defaultCalendar === 'np');
+
+  const [branches,    setBranches]    = useState([]);
+  const [departments, setDepartments] = useState([]);
+  const [skipped,     setSkipped]     = useState(() => new Set()); // staff unticked by the user
+  const [search,      setSearch]      = useState('');
+  const [shiftIds,    setShiftIds]    = useState([]);
+  const [doubleDuty,  setDoubleDuty]  = useState(false);
+  const [dateFrom,    setDateFrom]    = useState(defaultRange.dateFrom);
+  const [dateTo,      setDateTo]      = useState(defaultRange.dateTo);
+  const [offDays,      setOffDays]      = useState(settings.defaultWeekends || []);
+  const [dayOffDays,   setDayOffDays]   = useState([]);
+  const [nightOffDays, setNightOffDays] = useState([]);
+  const [progress, setProgress] = useState(null);   // { done, total } while saving
+  const [error,    setError]    = useState('');
+
+  const options = (field) => [...new Set(employees.map(e => e[field]).filter(Boolean))].sort();
+  const inBranch = useMemo(() => employees.filter(e => !branches.length || branches.includes(e.branch)), [employees, branches]);
+  const deptStaff = useMemo(() => (departments.length ? inBranch.filter(e => departments.includes(e.department)) : [])
+    .slice().sort((a, b) => (a.department || '').localeCompare(b.department || '') || (a.fullName || '').localeCompare(b.fullName || '')),
+  [inBranch, departments]);
+  const chosen  = deptStaff.filter(e => !skipped.has(e.id));
+  const visible = deptStaff.filter(e => matchesStaffSearch(search, e.fullName, e.id));
+  const toggle  = (id) => setSkipped(p => { const n = new Set(p); n.has(id) ? n.delete(id) : n.add(id); return n; });
+  const saving  = !!progress;
+
+  const handleSubmit = async () => {
+    if (!departments.length) return setError('Please select at least one department.');
+    if (!chosen.length)      return setError('Please tick at least one staff member.');
+    if (!shiftIds.length)    return setError('Please select at least one shift.');
+    if (!dateFrom || !dateTo) return setError('Please set date range.');
+    if (dateTo < dateFrom)    return setError('Date To must be on or after Date From.');
+    setError('');
+    const isDouble = doubleDuty && workingShiftCount(shifts, shiftIds) >= 2;
+    let replaceOverrides = false;
+    if (isDouble) {
+      const counts = await Promise.all(chosen.map(e =>
+        api.get(`/duty-roster/overrides-count?${new URLSearchParams({ employeeId: e.id, dateFrom, dateTo })}`).then(r => Number(r?.count) || 0).catch(() => 0)));
+      const n = counts.reduce((a, b) => a + b, 0);
+      if (n) {
+        if (!window.confirm(`The selected staff have ${n} single-day shift entr${n === 1 ? 'y' : 'ies'} inside this date range, and those would still override the double duty on those days.\n\nReplace them with this double duty?\n\nOK = replace them     Cancel = go back`)) return;
+        replaceOverrides = true;
+      }
+    }
+    if (!window.confirm(`Create this roster for ${chosen.length} staff?`)) return;
+    const resolved = resolveWeekendPick(shiftIds, offDays);
+    const failed = [];
+    setProgress({ done: 0, total: chosen.length });
+    for (const [i, e] of chosen.entries()) {
+      try {
+        await api.post('/duty-roster', {
+          employeeId: e.id, shiftIds: resolved.shiftIds, doubleDuty: isDouble, replaceOverrides,
+          dateFrom, dateTo, offDays: resolved.offDays, dayOffDays, nightOffDays,
+          createdBy: currentUser?.fullName || currentUser?.username || 'Admin',
+        });
+      } catch (err) { failed.push({ emp: e, message: err.message }); }
+      setProgress({ done: i + 1, total: chosen.length });
+    }
+    setProgress(null);
+    onSaved();
+    if (!failed.length) return onClose();
+    // keep only the failed staff ticked, so Create again retries just them
+    const failedIds = new Set(failed.map(f => f.emp.id));
+    setSkipped(new Set(deptStaff.filter(e => !failedIds.has(e.id)).map(e => e.id)));
+    setError(`${chosen.length - failed.length} saved, ${failed.length} failed — ${failed.slice(0, 3).map(f => `${f.emp.fullName}: ${f.message}`).join('; ')}`);
+  };
+
+  return (
+    <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,.45)', zIndex: 1000,
+      display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
+      <div style={{ background: 'white', borderRadius: 14, width: '100%', maxWidth: 720,
+        boxShadow: '0 20px 60px rgba(0,0,0,.25)', overflow: 'hidden', maxHeight: '92vh',
+        display: 'flex', flexDirection: 'column' }}>
+        <div style={{ padding: '16px 20px', borderBottom: '1px solid #e5e7eb', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+          <span style={{ fontWeight: 700, fontSize: 15, color: '#1e40af' }}>🏢 Create Roster — Department Wise</span>
+          <button className="modal-close" onClick={onClose} disabled={saving}>×</button>
+        </div>
+
+        <div style={{ padding: 20, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 16 }} onKeyDown={enterAsTab}>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+            <div>
+              <Label>Branch</Label>
+              <MultiCheckSelect value={branches} onChange={setBranches} options={options('branch')} placeholder="All Branches" />
+            </div>
+            <div>
+              <Label>Department <span style={{ color: '#dc2626' }}>*</span></Label>
+              <MultiCheckSelect value={departments} onChange={v => { setDepartments(v); setSkipped(new Set()); setError(''); }}
+                options={[...new Set(inBranch.map(e => e.department).filter(Boolean))].sort()} placeholder="Select department(s)" />
+            </div>
+          </div>
+
+          {departments.length > 0 && (
+            <div style={{ border: '1px solid #e5e7eb', borderRadius: 8, overflow: 'hidden' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '8px 10px', background: '#f9fafb', borderBottom: '1px solid #e5e7eb' }}>
+                <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12.5, fontWeight: 700, cursor: 'pointer', whiteSpace: 'nowrap' }}>
+                  <input type="checkbox" checked={deptStaff.length > 0 && chosen.length === deptStaff.length}
+                    onChange={() => setSkipped(chosen.length === deptStaff.length ? new Set(deptStaff.map(e => e.id)) : new Set())} />
+                  {chosen.length} of {deptStaff.length} staff selected
+                </label>
+                <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search by name or device ID…"
+                  style={{ marginLeft: 'auto', height: 30, border: '1px solid #d1d5db', borderRadius: 6, padding: '0 8px', fontSize: 12.5, minWidth: 220 }} />
+              </div>
+              <div style={{ maxHeight: 200, overflowY: 'auto' }}>
+                {visible.length === 0 && <div style={{ padding: 12, textAlign: 'center', fontSize: 12.5, color: '#9ca3af' }}>No staff found</div>}
+                {visible.map(e => (
+                  <label key={e.id} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '5px 10px', borderBottom: '1px solid #f3f4f6', fontSize: 12.5, cursor: 'pointer' }}>
+                    <input type="checkbox" checked={!skipped.has(e.id)} onChange={() => toggle(e.id)} />
+                    <Avatar photo={e.profilePhoto} name={e.fullName} size={22} />
+                    <span style={{ fontWeight: 600, color: '#1f2937' }}>{e.fullName}</span>
+                    <span style={{ marginLeft: 'auto', color: '#6b7280', fontSize: 11.5 }}>
+                      {[e.position, e.department, e.deviceId ? `ID ${e.deviceId}` : ''].filter(Boolean).join(' · ')}
+                    </span>
+                  </label>
+                ))}
+              </div>
+            </div>
+          )}
+
+          <div>
+            <Label>Change Shift <span style={{ color: '#dc2626' }}>*</span></Label>
+            <MultiShiftDropdown shifts={shifts} value={shiftIds} onChange={setShiftIds} />
+            <DutyModeChoice shifts={shifts} shiftIds={shiftIds} doubleDuty={doubleDuty} onChange={setDoubleDuty} />
+          </div>
+
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+            <div><Label>Date From <span style={{ color: '#dc2626' }}>*</span></Label><DateInput value={dateFrom} onChange={setDateFrom} /></div>
+            <div><Label>Date To <span style={{ color: '#dc2626' }}>*</span></Label><DateInput value={dateTo} onChange={setDateTo} /></div>
+          </div>
+
+          <OffDayTypeRows offDays={offDays} dayOffDays={dayOffDays} nightOffDays={nightOffDays}
+            onChange={n => { setOffDays(n.weekend); setDayOffDays(n.dayOff); setNightOffDays(n.nightOff); }} />
+
+          {error && (
+            <div style={{ background: '#fee2e2', border: '1px solid #fca5a5', borderRadius: 8,
+              padding: '10px 14px', color: '#991b1b', fontSize: 13, fontWeight: 600 }}>⚠️ {error}</div>
+          )}
+        </div>
+
+        <div style={{ padding: '14px 20px', borderTop: '1px solid #f3f4f6', display: 'flex', justifyContent: 'flex-end', gap: 10, background: '#fafafa' }}>
+          <button onClick={onClose} disabled={saving}
+            style={{ height: 36, padding: '0 18px', fontSize: 13, fontWeight: 600, background: 'white', border: '1px solid #d1d5db', color: '#374151', borderRadius: 8, cursor: 'pointer' }}>
+            Cancel
+          </button>
+          <button onClick={handleSubmit} disabled={saving}
+            style={{ height: 36, padding: '0 20px', fontSize: 13, fontWeight: 700, background: saving ? '#93c5fd' : '#1a56db', color: 'white', border: 'none', borderRadius: 8, cursor: saving ? 'not-allowed' : 'pointer' }}>
+            {saving ? `⏳ Saving ${progress.done} / ${progress.total}…` : `✅ Create Roster${chosen.length ? ` (${chosen.length})` : ''}`}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+/* ══════════════════════════════════════════════════════════════
    Edit Roster Modal
 ══════════════════════════════════════════════════════════════ */
 const EditRosterModal = ({ roster, shifts, onClose, onSaved }) => {
@@ -1232,8 +1395,13 @@ const CalendarRosterModal = ({ employees, shifts, rosters, currentUser, initialS
       return (!from || from <= dayEnd) && (!to || to >= dayStart);
     });
     const r = pickMostSpecificRoster(covering);
-    if (!r) return null;
     const dayName = DAYS[dayStart.getDay()];
+    if (!r) {
+      // no roster on this day → Default Shift (weekly off on company weekends)
+      if ((settings.defaultWeekends || []).includes(dayName)) return { isOff: true, isDefault: true, dateStr };
+      const def = unrosteredShift(staff, shifts);
+      return def ? { isOff: false, isDefault: true, shiftName: def.name, dateStr } : null;
+    }
     // Weekend/Day Off/Night Off are three independent day-of-week sets (see
     // OFF_DAY_TYPES) — a day counts as off if it falls in any of them, not
     // just the original weekend-only offDays column.
@@ -1241,7 +1409,7 @@ const CalendarRosterModal = ({ employees, shifts, rosters, currentUser, initialS
       || (r.dayOffDays || []).includes(dayName)
       || (r.nightOffDays || []).includes(dayName);
     return { isOff, shiftName: r.shiftName, dateStr };
-  }, [staff, staffRosters, getApprovedLeaveForDate, getLeaveTypeColor]);
+  }, [staff, staffRosters, getApprovedLeaveForDate, getLeaveTypeColor, shifts, settings.defaultWeekends]);
 
   /* ── Cell click: plain click toggles; shift+click extends a contiguous
      range from the last-clicked day (skipping leave days either way) ── */
@@ -1412,6 +1580,7 @@ const CalendarRosterModal = ({ employees, shifts, rosters, currentUser, initialS
 
                 let bg = '#fff';
                 if (info?.leave) bg = '#fffbeb';
+                else if (info?.isDefault) bg = '#fff';
                 else if (info?.isOff) bg = '#fff8f8';
                 else if (info) bg = '#f0f8ff';
                 if (isSel) bg = '#dbeafe';
@@ -1437,6 +1606,11 @@ const CalendarRosterModal = ({ employees, shifts, rosters, currentUser, initialS
                     {info?.leave ? (
                       <div style={{ background: info.leave.color + '22', color: info.leave.color, borderRadius: 4,
                         fontSize: 10.5, fontWeight: 700, padding: '2px 5px', textAlign: 'center' }}>{info.leave.code}</div>
+                    ) : info?.isDefault ? (
+                      <div title="No roster assigned — Default Shift"
+                        style={{ border: '1px dashed #d1d5db', color: '#6b7280', borderRadius: 4, fontSize: 10.5,
+                          fontWeight: 600, padding: '1px 5px', textAlign: 'center', overflow: 'hidden',
+                          textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{info.isOff ? 'OFF' : info.shiftName}</div>
                     ) : info?.isOff ? (
                       <div style={{ background: '#fee2e2', color: '#991b1b', borderRadius: 4,
                         fontSize: 10.5, fontWeight: 700, padding: '2px 5px', textAlign: 'center' }}>OFF</div>
@@ -1775,6 +1949,7 @@ const DutyRoster = () => {
 
   const [showModal,      setShowModal]      = useState(false);
   const [showCalendarModal, setShowCalendarModal] = useState(false);
+  const [showDeptModal,  setShowDeptModal]  = useState(false);
   const [editRoster,     setEditRoster]     = useState(null);
   const [viewCalRow,     setViewCalRow]     = useState(null);
   const [showAdvSearch,  setShowAdvSearch]  = useState(false);
@@ -2057,7 +2232,8 @@ const DutyRoster = () => {
           )}
           {canEditRoster && (
             <CreateRosterMenuBtn onSelect={key => {
-              if (key === 'range') setShowModal(true);
+              if (key === 'deptRange') setShowDeptModal(true);
+              else if (key === 'range') setShowModal(true);
               else if (key === 'calendar') setShowCalendarModal(true);
             }} />
           )}
@@ -2096,6 +2272,16 @@ const DutyRoster = () => {
           shifts={shifts}
           currentUser={currentUser}
           onClose={() => setShowModal(false)}
+          onSaved={() => { load(); bumpRosterVersion(); }}
+        />
+      )}
+
+      {showDeptModal && (
+        <CreateDeptRosterModal
+          employees={employees.filter(e => e.active)}
+          shifts={shifts}
+          currentUser={currentUser}
+          onClose={() => setShowDeptModal(false)}
           onSaved={() => { load(); bumpRosterVersion(); }}
         />
       )}

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { matchesStaffSearch } from '../../utils/staffSearch.js';
 
 /* ═══════════════════════════════════════════════════════════════════════════
    Global drop-down list — one look for every plain <select> in the app.
@@ -101,7 +102,7 @@ export default function SelectEnhancer() {
     };
   }, [st?.sel]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const shown = st ? st.opts.filter((o) => !st.search || o.label.toLowerCase().includes(st.search.toLowerCase())) : [];
+  const shown = st ? st.opts.filter((o) => matchesStaffSearch(st.search, o.label, o.value)) : [];
   useEffect(() => { if (st) itemRefs.current[st.active]?.scrollIntoView({ block: 'nearest' }); }, [st?.active]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!st) return null;
@@ -154,7 +155,7 @@ export default function SelectEnhancer() {
           <input ref={searchRef} value={st.search} placeholder="Search..."
             onChange={(e) => {
               const search = e.target.value;
-              const list = st.opts.filter((o) => !search || o.label.toLowerCase().includes(search.toLowerCase()));
+              const list = st.opts.filter((o) => matchesStaffSearch(search, o.label, o.value));
               setSt({ ...st, search, active: Math.max(0, list.findIndex((o) => !o.disabled)) });
             }}
             style={{ border:'none', outline:'none', background:'transparent', fontSize:13, color:'#1f2937', flex:1, width:'auto', minWidth:0, fontFamily:'inherit' }} />

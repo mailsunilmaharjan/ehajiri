@@ -15,6 +15,7 @@ import { downloadCSV, getExcelHeaderRows } from '../../utils/printHelper.js';
 import LoadingIndicator from '../Common/LoadingIndicator.jsx';
 import FitScroll from '../Common/FitScroll.jsx';
 import RosterPasteImportModal from './RosterPasteImportModal.jsx';
+import { unrosteredShift } from '../../utils/defaultShift.js';
 
 const DAY_KEYS = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
 const DAY_KEYS_FULL = { Sun:'Sunday', Mon:'Monday', Tue:'Tuesday', Wed:'Wednesday', Thu:'Thursday', Fri:'Friday', Sat:'Saturday' };
@@ -904,6 +905,14 @@ const DutyRosterDeptWise = () => {
     return { isOff, ids, label };
   }, [rosters, shifts, pickMostSpecificRoster]);
 
+  // A day with no roster runs on the Default Shift (weekly off on company weekends).
+  // Display only: nothing is written to the roster.
+  const getDefaultDuty = useCallback((emp, dayKey) => {
+    if ((settings.defaultWeekends || []).includes(dayKey)) return { isOff: true };
+    const shift = unrosteredShift(emp, shifts);
+    return shift ? { isOff: false, shift, label: shift.rosterShortName || shift.name } : null;
+  }, [shifts, settings.defaultWeekends]);
+
   /* Approved leave overrides the shift/off display for that day — short code
      (e.g. "AL") shown in the cell, full detail in the tooltip. */
   const getLeaveInfo = useCallback((empId, dateStr) => {
@@ -955,9 +964,13 @@ const DutyRosterDeptWise = () => {
     const leave = getLeaveInfo(emp.id, adDateStr);
     if (leave) return leave.code;
     const existing = getExistingShift(emp.id, adDateStr, dayKey);
-    if (existing?.isOff) return 'OFF';
-    return existing?.label ? shortShiftLabel(existing.label) : '—';
-  }, [viewEditMode, getViewEffective, shifts, getLeaveInfo, getExistingShift]);
+    if (!existing) {
+      const def = getDefaultDuty(emp, dayKey);
+      return !def ? '—' : def.isOff ? 'OFF' : shortShiftLabel(def.label);
+    }
+    if (existing.isOff) return 'OFF';
+    return existing.label ? shortShiftLabel(existing.label) : '—';
+  }, [viewEditMode, getViewEffective, shifts, getLeaveInfo, getExistingShift, getDefaultDuty]);
 
   // Per-date-column width, auto-sized to the widest cell it will actually
   // display that period (min 56px so short columns stay comfortably clickable).
@@ -988,7 +1001,14 @@ const DutyRosterDeptWise = () => {
           return;
         }
         const existing = getExistingShift(emp.id, adDateStr, dayKey);
-        if (!existing) return;
+        if (!existing) {
+          const def = getDefaultDuty(emp, dayKey);
+          if (!def) return;
+          if (def.isOff) { if (!map.has('OFF')) map.set('OFF', { fullName: 'Weekly Off', timeText: null }); return; }
+          const s = def.shift, short = shortShiftLabel(def.label);
+          if (!map.has(short)) map.set(short, { fullName: `${s.name} (no roster)`, timeText: s.startTime && s.endTime ? `${s.startTime.slice(0,5)} - ${s.endTime.slice(0,5)}` : null });
+          return;
+        }
         if (existing.isOff) {
           if (!map.has('OFF')) map.set('OFF', { fullName: 'Weekly Off', timeText: null });
           return;
@@ -1013,7 +1033,7 @@ const DutyRosterDeptWise = () => {
       });
     });
     return [...map.entries()];
-  }, [viewEditMode, viewDates, visibleViewEmployees, getLeaveInfo, getExistingShift, shifts]);
+  }, [viewEditMode, viewDates, visibleViewEmployees, getLeaveInfo, getExistingShift, shifts, getDefaultDuty]);
 
   // Print header shows Department/Branch once (as unique values across the
   // visible staff) instead of per-row, so those two grid columns can be
@@ -1578,7 +1598,7 @@ const DutyRosterDeptWise = () => {
             <div style={{ flex:'1 1 300px', minWidth:220 }}>
               <div style={{ fontSize:11, fontWeight:700, color:'#374151', marginBottom:4 }}>
                 Staff
-                <span style={{ marginLeft:6, fontSize:10, color:'#9ca3af', fontWeight:400 }}>Name · Staff ID · Post</span>
+                <span style={{ marginLeft:6, fontSize:10, color:'#9ca3af', fontWeight:400 }}>Name · Device ID</span>
               </div>
               <SearchableSelect
                 value={advSearch.staffIds}
@@ -1822,6 +1842,7 @@ const DutyRosterDeptWise = () => {
                     const isDayOffType = (existing?.ids || []).some(id =>
                       (shifts.find(s => s.id === id)?.name) in SHORT_SHIFT_NAMES);
                     const leave = getLeaveInfo(emp.id, adDateStr);
+                    const def = existing ? null : getDefaultDuty(emp, dayKey);
                     return (
                       <td key={adDateStr}
                         style={{ ...tdSt(false,-1), textAlign:'center', padding:'4px 6px', fontSize:11.5,
@@ -1837,6 +1858,10 @@ const DutyRosterDeptWise = () => {
                           <span style={{ fontWeight:700, color:'#dc2626' }}>OFF</span>
                         ) : shift ? (
                           <span style={{ color:'#111827' }}>{shiftShort}</span>
+                        ) : def ? (
+                          <span title="No roster assigned — Default Shift" style={{ color:'#9ca3af', fontStyle:'italic' }}>
+                            {def.isOff ? 'OFF' : shortShiftLabel(def.label)}
+                          </span>
                         ) : (
                           <span style={{ color:'#d1d5db' }}>—</span>
                         )}

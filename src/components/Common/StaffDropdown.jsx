@@ -43,7 +43,7 @@ const StaffDropdown = ({ employees, value, onChange, autoOpen = false }) => {
     return employees.filter(e =>
       !q || e.fullName?.toLowerCase().includes(q) ||
       e.department?.toLowerCase().includes(q) ||
-      e.deviceId?.toLowerCase().includes(q) ||
+      String(e.deviceId ?? '').toLowerCase().includes(q) ||
       e.employeeId?.toLowerCase().includes(q)
     );
   }, [employees, search]);

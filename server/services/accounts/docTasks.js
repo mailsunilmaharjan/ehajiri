@@ -10,6 +10,7 @@ import pool from '../../db.js';
 import { getModuleFlags } from '../../utils/moduleFlags.js';
 import { notifyAssignees, notifyStatusChanged } from '../../routes/tasks.js';
 import { logError } from '../../utils/logError.js';
+import { currentNameSql } from './quoteName.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const PRIORITY_NAME = { urgent: 'high', high: 'high', normal: 'medium', low: 'low' };
@@ -18,7 +19,7 @@ export async function syncDocTasks(did, actorUsername) {
   try {
     if (!(await getModuleFlags()).taskEnabled) return;            // Task module off for this company: reminders/Alerts only
     const { rows: rem } = await pool.query(
-      `SELECT r.id, r.title, r.note, r.priority, r.remind_on, r.assigned_to, r.task_id, d.id AS doc_id, d.doc_no, d.doc_type, d.party_name, d.total, d.qt_subject,
+      `SELECT r.id, r.title, r.note, r.priority, r.remind_on, r.assigned_to, r.task_id, d.id AS doc_id, d.doc_no, d.doc_type, ${currentNameSql('d')} AS party_name, d.total, d.qt_subject,
               NULLIF(COALESCE(NULLIF(d.qt_attn, ''), a.contact_person), '') AS person,
               NULLIF(concat_ws(' | ', NULLIF(a.contact_mobile, ''), NULLIF(COALESCE(NULLIF(a.phone, ''), a.office_phone), '')), '') AS phone
          FROM acc_reminders r JOIN acc_docs d ON d.id = r.doc_id LEFT JOIN acc_ledgers a ON a.id = d.party_id

@@ -66,13 +66,14 @@ export const presentFlags = (d) => {
   return flags;
 };
 
-// Duty Roster line — only when an explicit roster entry exists for this day
-// (not just the employee's generic default shift) and there's no real punch
-// time to show instead; covers future days and past days marked absent,
-// skipped for Day/Night Off/Holiday/Leave since those labels already say
-// everything useful.
+// Duty Roster line — the day's duty times (the rostered shift, or the Default
+// Shift when no roster is assigned) when there's no real punch time to show
+// instead; covers future days and past days marked absent, skipped for
+// Day/Night Off/Holiday/Leave (those labels already say everything useful) and
+// for a company weekend with no roster.
 export const dutyRosterRange = (d, cat, hasPunch) => {
-  if (!d?.hasRoster || hasPunch || ['dayOff', 'nightOff', 'holiday', 'leave'].includes(cat)) return null;
+  if (!d || hasPunch || ['dayOff', 'nightOff', 'holiday', 'leave'].includes(cat)) return null;
+  if (!d.hasRoster && cat === 'weekend') return null;
   if (!d.shiftStart && !d.shiftEnd) return null;
   return `${fmtShiftTime(d.shiftStart) || '—'} - ${fmtShiftTime(d.shiftEnd) || '—'}`;
 };

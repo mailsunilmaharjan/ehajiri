@@ -13,6 +13,7 @@ import MultiCheckSelect from '../Common/MultiCheckSelect.jsx';
 import Avatar           from '../Common/Avatar.jsx';
 import { CATEGORIES, categorize, fmtPunchTime, dutyRosterRange, presentFlags } from '../../utils/attendanceCalendar.js';
 import FitScroll from '../Common/FitScroll.jsx';
+import { unrosteredShift } from '../../utils/defaultShift.js';
 
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
@@ -177,11 +178,19 @@ const PrintCompanyHeader = ({ settings }) => {
   );
 };
 
+// A day with no roster runs on the Default Shift (weekly off on company weekends).
+const defaultDayInfo = (emp, shifts, settings, dayName) => {
+  if (!emp || !emp.active) return null;
+  if ((settings?.defaultWeekends || []).includes(dayName)) return { isOff: true, isDefault: true };
+  const shift = unrosteredShift(emp, shifts);
+  return shift ? { isOff: false, isDefault: true, shiftName: shift.name } : null;
+};
+
 /* ══════════════════════════════════════════
    Department Week Calendar
 ══════════════════════════════════════════ */
 const DeptWeekView = ({ rosters, department, weekStart, weekEnd, settings }) => {
-  const { getApprovedLeaveForDate, getLeaveTypeColor, getEmployeeById } = useData();
+  const { getApprovedLeaveForDate, getLeaveTypeColor, getEmployeeById, filteredEmployees, shifts } = useData();
   const useNP   = settings?.defaultCalendar === 'np';
   const useNPDg = useNP && settings?.nepaliDigits;
   const fmtN    = n => useNPDg ? toNepaliDigits(n) : String(n);
@@ -218,10 +227,15 @@ const DeptWeekView = ({ rosters, department, weekStart, weekEnd, settings }) => 
       if (r.employeeDbId && !map.has(r.employeeDbId))
         map.set(r.employeeDbId, { name: r.employeeName || '—', position: r.position || '' });
     });
+    // working staff of the department with no roster in this range are on the Default Shift
+    filteredEmployees.forEach(e => {
+      if (e.active && e.department === department && !map.has(e.id))
+        map.set(e.id, { name: e.fullName || '—', position: e.position || '' });
+    });
     return [...map.entries()]
       .map(([id, v]) => ({ id, name: v.name, position: v.position }))
       .sort((a, b) => a.name.localeCompare(b.name));
-  }, [deptRosters]);
+  }, [deptRosters, filteredEmployees, department]);
 
   const getDayInfo = (employeeDbId, adDate) => {
     const dayStart = new Date(adDate); dayStart.setHours(0,  0,  0,  0);
@@ -240,8 +254,8 @@ const DeptWeekView = ({ rosters, department, weekStart, weekEnd, settings }) => 
       return (!from || from <= dayEnd) && (!to || to >= dayStart);
     });
     const r = pickMostSpecificRoster(covering);
-    if (!r) return null;
     const dayName = DAYS[dayStart.getDay()];
+    if (!r) return defaultDayInfo(filteredEmployees.find(e => e.id === employeeDbId), shifts, settings, dayName);
     const isOff = isOffDay(r, dayName) || isOffTypeShift(r);
     return { isOff, shiftName: r.shiftName };
   };
@@ -332,10 +346,11 @@ const DeptWeekView = ({ rosters, department, weekStart, weekEnd, settings }) => 
                   bg   = info.leave.color + '18';
                   cell = <span style={{ fontSize: 12, fontWeight: 700, color: info.leave.color }}>{info.leave.code}</span>;
                 } else if (info.isOff) {
-                  bg   = '#fff5f5';
-                  cell = <span style={{ fontSize: 12, fontWeight: 700, color: '#dc2626' }}>Day Off</span>;
+                  if (!info.isDefault) bg = '#fff5f5';
+                  cell = <span style={{ fontSize: 12, fontWeight: 700, color: info.isDefault ? '#9ca3af' : '#dc2626' }}>{info.isDefault ? 'Weekend' : 'Day Off'}</span>;
                 } else {
-                  cell = <span style={{ fontSize: 12, fontWeight: 600, color: '#111827',
+                  cell = <span title={info.isDefault ? 'No roster assigned — Default Shift' : undefined}
+                    style={{ fontSize: 12, fontWeight: info.isDefault ? 500 : 600, fontStyle: info.isDefault ? 'italic' : 'normal', color: info.isDefault ? '#6b7280' : '#111827',
                     display: 'inline-block', maxWidth: 96, overflow: 'hidden',
                     textOverflow: 'ellipsis', whiteSpace: 'nowrap', verticalAlign: 'middle' }}>
                     {info.shiftName || 'On Duty'}
@@ -364,7 +379,7 @@ const DeptWeekView = ({ rosters, department, weekStart, weekEnd, settings }) => 
    as a "Day Off" cell inside whichever real shift the person is on).
 ══════════════════════════════════════════ */
 const DeptShiftGrid = ({ rosters, department, shiftNames, weekStart, weekEnd, settings }) => {
-  const { getApprovedLeaveForDate, getLeaveTypeColor, getEmployeeById } = useData();
+  const { getApprovedLeaveForDate, getLeaveTypeColor, getEmployeeById, filteredEmployees, shifts } = useData();
   const useNP   = settings?.defaultCalendar === 'np';
   const useNPDg = useNP && settings?.nepaliDigits;
   const fmtN    = n => useNPDg ? toNepaliDigits(n) : String(n);
@@ -411,8 +426,8 @@ const DeptShiftGrid = ({ rosters, department, shiftNames, weekStart, weekEnd, se
       return (!from || from <= dayEnd) && (!to || to >= dayStart);
     });
     const r = pickMostSpecificRoster(covering);
-    if (!r) return null;
     const dayName = DAYS[dayStart.getDay()];
+    if (!r) return defaultDayInfo(filteredEmployees.find(e => e.id === employeeDbId), shifts, settings, dayName);
     const isOff = isOffDay(r, dayName) || isOffTypeShift(r);
     return { isOff, shiftName: r.shiftName };
   };
@@ -425,7 +440,8 @@ const DeptShiftGrid = ({ rosters, department, shiftNames, weekStart, weekEnd, se
      "double duty" in this grid — whenever both existed for that employee. */
   const sections = useMemo(() => {
     const shiftStaff = new Map(); // shiftName -> Map(employeeDbId -> {name, position})
-    const employeeIds = [...new Set(deptRosters.map(r => r.employeeDbId).filter(Boolean))];
+    const inDept = filteredEmployees.filter(e => e.active && e.department === department);
+    const employeeIds = [...new Set([...deptRosters.map(r => r.employeeDbId).filter(Boolean), ...inDept.map(e => e.id)])];
     employeeIds.forEach(empId => {
       const effectiveShifts = new Set();
       days.forEach(day => {
@@ -434,19 +450,20 @@ const DeptShiftGrid = ({ rosters, department, shiftNames, weekStart, weekEnd, se
       });
       if (effectiveShifts.size === 0) return;
       const anyRow = deptRosters.find(r => r.employeeDbId === empId);
+      const emp = inDept.find(e => e.id === empId);
       effectiveShifts.forEach(shiftName => {
         if (!shiftStaff.has(shiftName)) shiftStaff.set(shiftName, new Map());
-        shiftStaff.get(shiftName).set(empId, { name: anyRow?.employeeName || '—', position: anyRow?.position || '' });
+        shiftStaff.get(shiftName).set(empId, { name: anyRow?.employeeName || emp?.fullName || '—', position: anyRow?.position || emp?.position || '' });
       });
     });
-    return shiftNames.map(shiftName => {
+    return [...new Set([...shiftNames, ...shiftStaff.keys()])].map(shiftName => {
       const map = shiftStaff.get(shiftName) || new Map();
       const staffList = [...map.entries()]
         .map(([id, v]) => ({ id, name: v.name, position: v.position }))
         .sort((a, b) => a.name.localeCompare(b.name));
       return { shiftName, staffList };
     }).filter(s => s.staffList.length > 0);
-  }, [deptRosters, shiftNames, days]);
+  }, [deptRosters, shiftNames, days, filteredEmployees, department, shifts]);
 
   const fmtDayHeader = (d) => {
     if (useNP) {
@@ -541,10 +558,11 @@ const DeptShiftGrid = ({ rosters, department, shiftNames, weekStart, weekEnd, se
                       bg   = info.leave.color + '18';
                       cell = <span style={{ fontSize: 12, fontWeight: 700, color: info.leave.color }}>{info.leave.code}</span>;
                     } else if (info.isOff) {
-                      bg   = '#fff5f5';
-                      cell = <span style={{ fontSize: 12, fontWeight: 700, color: '#dc2626' }}>Day Off</span>;
+                      if (!info.isDefault) bg = '#fff5f5';
+                      cell = <span style={{ fontSize: 12, fontWeight: 700, color: info.isDefault ? '#9ca3af' : '#dc2626' }}>{info.isDefault ? 'Weekend' : 'Day Off'}</span>;
                     } else {
-                      cell = <span style={{ fontSize: 12, fontWeight: 600, color: '#111827',
+                      cell = <span title={info.isDefault ? 'No roster assigned — Default Shift' : undefined}
+                        style={{ fontSize: 12, fontWeight: info.isDefault ? 500 : 600, fontStyle: info.isDefault ? 'italic' : 'normal', color: info.isDefault ? '#6b7280' : '#111827',
                         display: 'inline-block', maxWidth: 96, overflow: 'hidden',
                         textOverflow: 'ellipsis', whiteSpace: 'nowrap', verticalAlign: 'middle' }}>
                         {info.shiftName || 'On Duty'}
@@ -1099,7 +1117,10 @@ const RosterReport = () => {
   const { settings }     = useSettings();
   const { currentUser, isAdmin, isBranchManager, isDeptHead } = useAuth();
   const canChangeStaff = isAdmin || isBranchManager || isDeptHead;
-  const { filteredEmployees: employees, getApprovedLeaveForDate } = useData();
+  const { filteredEmployees: employees, getApprovedLeaveForDate, shifts: allShifts } = useData();
+  const staffDepts = useMemo(() =>
+    [...new Set(employees.filter(e => e.active).map(e => e.department).filter(Boolean))],
+    [employees]);
 
   const [rosters,   setRosters]   = useState([]);
   const [loading,   setLoading]   = useState(true);
@@ -1311,13 +1332,15 @@ const RosterReport = () => {
       const set = (byDept[dept] = byDept[dept] || new Set());
       set.add(shift);
     });
+    // departments with no roster at all still list their staff under the Default Shift
+    if (!search) staffDepts.forEach(d => { if (!shiftDeptFilter.length || shiftDeptFilter.includes(d)) byDept[d] = byDept[d] || new Set(); });
     return Object.entries(byDept)
       .sort(([a], [b]) => a.localeCompare(b))
       .map(([dept, shiftSet]) => ({
         dept,
         shiftNames: [...shiftSet].sort(),
       }));
-  }, [shiftRosters]);
+  }, [shiftRosters, staffDepts, shiftDeptFilter, search]);
 
   /* ── Date range for Dept view — defaults to the first week (Sun–Sat) of
      the filtered month, but From Date / To Date are freely editable. ── */
@@ -1389,8 +1412,8 @@ const RosterReport = () => {
   })();
 
   const depts = useMemo(() =>
-    [...new Set(rosters.map(r => r.department).filter(Boolean))].sort(),
-    [rosters]);
+    [...new Set([...rosters.map(r => r.department).filter(Boolean), ...staffDepts])].sort(),
+    [rosters, staffDepts]);
 
   /* Departments that actually have a roster entry overlapping the current
      date range — used for the "All Departments" multi-grid view so it
@@ -1405,8 +1428,9 @@ const RosterReport = () => {
       if (from && from > weekEnd)   return;
       set.add(r.department);
     });
+    staffDepts.forEach(d => set.add(d));   // unrostered staff show on the Default Shift
     return [...set].sort();
-  }, [rosters, weekStart, weekEnd]);
+  }, [rosters, weekStart, weekEnd, staffDepts]);
 
   /* Which departments to render — an explicit multi-select always wins;
      "All Departments" (empty selection) falls back to whichever depts
@@ -1440,6 +1464,10 @@ const RosterReport = () => {
       if (r.employeeDbId && !staffMap.has(r.employeeDbId))
         staffMap.set(r.employeeDbId, { name: r.employeeName || '—', position: r.position || '' });
     });
+    employees.forEach(e => {
+      if (e.active && !staffMap.has(e.id) && (!deptFilter.length || deptFilter.includes(e.department)))
+        staffMap.set(e.id, { name: e.fullName || '—', position: e.position || '' });
+    });
     const staffList = [...staffMap.entries()]
       .map(([id, v]) => ({ id, name: v.name, position: v.position }))
       .sort((a, b) => a.name.localeCompare(b.name));
@@ -1456,7 +1484,8 @@ const RosterReport = () => {
         const isOff = isOffDay(r, DAYS[ds.getDay()]);
         return isOff ? 'Day Off' : (r.shiftName || 'On Duty');
       }
-      return '';
+      const def = defaultDayInfo(employees.find(e => e.id === empId), allShifts, settings, DAYS[ds.getDay()]);
+      return !def ? '' : def.isOff ? 'Weekend' : def.shiftName;
     };
     const headers = ['Staff Name', 'Post',
       ...days.map(d => `${DAYS[d.getDay()]} ${d.getDate()} ${d.toLocaleDateString('en-GB', { month: 'short' })}`)];

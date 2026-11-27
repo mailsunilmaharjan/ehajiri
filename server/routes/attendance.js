@@ -535,13 +535,8 @@ export const loadRosterMap = async (startDate, endDate) => {
                dr.shift_ids,
                dr.double_duty
         FROM   duty_roster dr
-        WHERE  (dr.date_from <= $2 AND dr.date_to >= $1)
-            OR dr.id IN (
-                 SELECT DISTINCT ON (employee_id) id
-                 FROM   duty_roster
-                 WHERE  date_to < $1
-                 ORDER  BY employee_id, date_to DESC, created_at DESC
-               )
+        /* a day each side: an overnight shift needs the neighbouring day's roster */
+        WHERE  dr.date_from <= $2::date + 1 AND dr.date_to >= $1::date - 1
         ORDER  BY dr.employee_id, dr.date_to DESC
       `, [startDate, endDate]),
       pool.query(`SELECT id, name, start_time, end_time, grace_period_start, grace_period_end, work_hours, is_off, winter_policy_enabled, winter_policy FROM shifts`),
@@ -568,37 +563,32 @@ export const loadRosterMap = async (startDate, endDate) => {
   } catch { return {}; }
 };
 
-// Returns the roster entry active for empId on dateStr (or the most recent
-// past one as a fallback), resolved to THAT date's effective shift — same
-// flat shape report code has always read (shiftName/shiftStart/shiftEnd/
-// graceSt/graceEd/workHours/offDays), plus isOff for Day Off/Night Off.
-// Returns null if there's no roster entry at all for this employee.
+// Returns the roster entry that covers dateStr for empId, resolved to THAT
+// date's effective shift — same flat shape report code has always read
+// (shiftName/shiftStart/shiftEnd/graceSt/graceEd/workHours/offDays), plus
+// isOff for Day Off/Night Off.
+// Returns null when no roster is assigned for that date: the day then runs on
+// the Default Shift (callers fall back to the staff's shift / company default).
+// An older, expired roster is never carried forward.
 export const getEffectiveRoster = (rosterMap, empId, dateStr) => {
   const entries = rosterMap[empId] || [];
   const covering = entries.filter(e => e.dateFrom <= dateStr && e.dateTo >= dateStr);
-  const exact = pickMostSpecificEntry(covering);
-  const entry = exact ||
-                entries.filter(e => e.dateTo < dateStr).sort((a, b) => b.dateTo.localeCompare(a.dateTo))[0] ||
-                null;
+  const entry = pickMostSpecificEntry(covering);
   if (!entry) return null;
   const shiftsById = rosterMap._shiftsById || {};
   // Create Roster (Staff Wise)'s day-of-week Day Off/Night Off checkboxes —
   // a recurring pattern across the whole date range, same as offDays/Weekend
-  // already was, just distinguishing which kind of off day it is. Only
-  // honored for an entry that actually covers dateStr (exact), never the
-  // most-recent-past fallback, same reasoning as isOff below. Night Off
+  // already was, just distinguishing which kind of off day it is. Night Off
   // checked wins over Day Off if a day-of-week were ever marked under both.
   let shift = null;
-  if (exact) {
-    const [gy, gm, gd] = dateStr.split('-').map(Number);
-    const dayKey = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'][new Date(gy, gm - 1, gd).getDay()];
-    if (entry.nightOffDays?.includes(dayKey))    shift = findOffShiftByType(shiftsById, 'night');
-    else if (entry.dayOffDays?.includes(dayKey)) shift = findOffShiftByType(shiftsById, 'day');
-  }
+  const [gy, gm, gd] = dateStr.split('-').map(Number);
+  const dayKey = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'][new Date(gy, gm - 1, gd).getDay()];
+  if (entry.nightOffDays?.includes(dayKey))    shift = findOffShiftByType(shiftsById, 'night');
+  else if (entry.dayOffDays?.includes(dayKey)) shift = findOffShiftByType(shiftsById, 'day');
   // Double duty: every shift on the entry is worked the SAME day (instead of
-  // rotating one per day). Only for an entry that really covers dateStr, and not
-  // when a Day Off/Night Off day-of-week override already picked an off shift.
-  const duties = (!shift && exact) ? resolveDuties(entry, dateStr, shiftsById) : null;
+  // rotating one per day), unless a Day Off/Night Off day-of-week override
+  // already picked an off shift.
+  const duties = !shift ? resolveDuties(entry, dateStr, shiftsById) : null;
   if (duties) {
     const first = duties[0], last = duties[duties.length - 1];
     return {
@@ -621,17 +611,9 @@ export const getEffectiveRoster = (rosterMap, empId, dateStr) => {
     graceSt:    shift?.graceSt   ?? 0,
     graceEd:    shift?.graceEd   ?? 0,
     workHours:  shift?.workHours ?? 8,
-    // Day Off/Night Off is a specific date-range designation, not an ongoing
-    // pattern — only honor it when this entry actually covers dateStr, never
-    // when it's being used as a "last known shift" fallback for a future date
-    // past its range (otherwise a single-day Day Off would mark every day
-    // after it as off too, forever, until the next roster entry is created).
-    isOff:      exact ? !!shift?.isOff : false,
-    // Same "actually covers dateStr, not a stale past fallback" distinction
-    // as isOff above — isRosterWeekend uses this to know whether the roster
-    // is authoritative for this exact date, or whether it's just the most
-    // recent shift on file with nothing really scheduled here.
-    hasExactEntry: !!exact,
+    isOff:      !!shift?.isOff,
+    // The roster is authoritative for this exact date (see isRosterWeekend).
+    hasExactEntry: true,
   };
 };
 
@@ -875,15 +857,9 @@ export async function computeDailyAttendance(date) {
         dr.off_days AS roster_off_days,
         dr.shift_id AS roster_shift_id,
         ds.id       AS default_shift_id,
-        /* Day Off/Night Off only applies for a roster entry that actually
-           covers this date (prio=1) — never carried forward from the
-           most-recent-past fallback (prio=2), or a single-day Day Off would
-           mark every subsequent day as off too, forever. */
-        CASE WHEN dr.prio = 1 THEN COALESCE(rs.is_off OR (rs.name ILIKE '%off%' AND rs.start_time = rs.end_time), FALSE) ELSE FALSE END AS roster_is_off,
-        /* Same prio=1 (actually covers this date, not the past fallback)
-           distinction as roster_is_off above — isRosterWeekend uses this to
-           know whether the roster is authoritative for this exact date. */
-        COALESCE(dr.prio = 1, FALSE) AS roster_has_entry,
+        COALESCE(rs.is_off OR (rs.name ILIKE '%off%' AND rs.start_time = rs.end_time), FALSE) AS roster_is_off,
+        /* isRosterWeekend uses this to know whether a roster covers this date */
+        COALESCE(dr.covers, FALSE) AS roster_has_entry,
 
         /* post short name — fallback to first 5 chars of name */
         COALESCE(NULLIF(TRIM(p.short_name),''), LEFT(p.name,5))  AS post_short,
@@ -919,23 +895,21 @@ export async function computeDailyAttendance(date) {
       FROM   users u
       LEFT   JOIN LATERAL (SELECT * FROM def_shift) ds ON TRUE
       LEFT   JOIN shifts      s   ON s.code  = u.shift
-      /* duty roster: entry covering this date, or most recent past entry as fallback.
+      /* duty roster entry covering this date (none → Default Shift through the COALESCEs above).
          shift_id resolves through shift_ids (rotation: cycles through the selected
          shifts one per day, starting at date_from) when set, falling back to the
          single shift_id column for older rows that predate multi-shift rosters. */
       LEFT   JOIN LATERAL (
-        SELECT sub.off_days, sub.prio,
+        SELECT sub.off_days, TRUE AS covers,
                CASE
                  /* Create Roster (Staff Wise)'s day-of-week Day Off/Night Off
                     checkboxes — a recurring pattern across the whole date
                     range, resolved the same way an explicit shift-rotation
                     pick would be (see getEffectiveRoster's identical logic in
-                    JS). Only for an entry that actually covers this date
-                    (prio=1), never the past-entry fallback. Night wins if a
-                    day-of-week were ever marked under both. */
-                 WHEN sub.prio = 1 AND sub.night_off_days ? to_char($1::date, 'Dy') THEN
+                    JS). Night wins if a day-of-week were ever marked under both. */
+                 WHEN sub.night_off_days ? to_char($1::date, 'Dy') THEN
                    (SELECT id FROM shifts WHERE is_off = TRUE AND name ILIKE '%night%' ORDER BY id LIMIT 1)
-                 WHEN sub.prio = 1 AND sub.day_off_days ? to_char($1::date, 'Dy') THEN
+                 WHEN sub.day_off_days ? to_char($1::date, 'Dy') THEN
                    (SELECT id FROM shifts WHERE is_off = TRUE AND name NOT ILIKE '%night%' ORDER BY id LIMIT 1)
                  WHEN sub.shift_ids IS NOT NULL AND jsonb_array_length(sub.shift_ids) > 0 THEN
                    (sub.shift_ids ->> MOD(MOD(($1::date - sub.date_from), jsonb_array_length(sub.shift_ids))
@@ -943,21 +917,15 @@ export async function computeDailyAttendance(date) {
                  ELSE sub.shift_id
                END AS shift_id
         FROM (
-          (SELECT dr2.off_days, dr2.day_off_days, dr2.night_off_days, dr2.shift_id, dr2.shift_ids, dr2.date_from, 1 AS prio
-           FROM   duty_roster dr2
-           WHERE  dr2.employee_id = u.id
-             AND  $1::date BETWEEN dr2.date_from AND dr2.date_to
-           /* Most specific (narrowest span) roster entry wins when more than
-              one directly covers this date — e.g. a single-day Calendar View
-              override landing inside a broader date-range roster. */
-           ORDER  BY (dr2.date_to - dr2.date_from) ASC, dr2.created_at DESC LIMIT 1)
-          UNION ALL
-          (SELECT dr2.off_days, dr2.day_off_days, dr2.night_off_days, dr2.shift_id, dr2.shift_ids, dr2.date_from, 2 AS prio
-           FROM   duty_roster dr2
-           WHERE  dr2.employee_id = u.id
-             AND  dr2.date_to < $1::date
-           ORDER  BY dr2.date_to DESC, dr2.created_at DESC LIMIT 1)
-        ) sub ORDER BY sub.prio LIMIT 1
+          SELECT dr2.off_days, dr2.day_off_days, dr2.night_off_days, dr2.shift_id, dr2.shift_ids, dr2.date_from
+          FROM   duty_roster dr2
+          WHERE  dr2.employee_id = u.id
+            AND  $1::date BETWEEN dr2.date_from AND dr2.date_to
+          /* Most specific (narrowest span) roster entry wins when more than
+             one directly covers this date — e.g. a single-day Calendar View
+             override landing inside a broader date-range roster. */
+          ORDER  BY (dr2.date_to - dr2.date_from) ASC, dr2.created_at DESC LIMIT 1
+        ) sub
       ) dr ON TRUE
       LEFT   JOIN shifts      rs  ON rs.id = dr.shift_id
       LEFT   JOIN LATERAL (SELECT * FROM posts WHERE name = u.position ORDER BY id LIMIT 1) p ON TRUE
@@ -1373,9 +1341,7 @@ router.get('/staff-ledger', async (req, res) => {
                dr.shift_id, dr.shift_ids, dr.double_duty
         FROM   duty_roster dr
         WHERE  dr.employee_id = $1
-          AND  ((dr.date_from <= $2 AND dr.date_to >= $3)
-             OR dr.id = (SELECT id FROM duty_roster WHERE employee_id=$1 AND date_to < $3
-                         ORDER BY date_to DESC, created_at DESC LIMIT 1))
+          AND  dr.date_from <= $2::date + 1 AND dr.date_to >= $3::date - 1
         ORDER  BY dr.date_to DESC
       `, [emp.id, endDate, startDate]),
       pool.query(`SELECT id, name, start_time, end_time, grace_period_start, grace_period_end, work_hours, is_off, winter_policy_enabled, winter_policy FROM shifts`),
@@ -2952,6 +2918,7 @@ router.get('/half-late-early', async (req, res) => {
              NULLIF(TRIM(COALESCE(p.short_name,'')),  '') AS "postShort",
              NULLIF(TRIM(COALESCE(dd.short_name,'')), '') AS "deptShort",
              NULLIF(TRIM(COALESCE(br.short_name,'')), '') AS "branchShort",
+             COALESCE(s.name,        ds.name)        AS "shiftName",
              COALESCE(s.start_time,  ds.start_time)  AS "shiftStart",
              COALESCE(s.end_time,    ds.end_time)    AS "shiftEnd",
              COALESCE(s.grace_period_start, ds.grace_period_start, 0) AS "graceSt",
@@ -3094,7 +3061,7 @@ router.get('/half-late-early', async (req, res) => {
             grade      : emp.grade       || '',
             mode       : emp.mode        || '',
             timingType : emp.timingType  || '',
-            shift      : roster?.shiftName || emp.shiftCode || '',
+            shift      : roster?.shiftName || emp.shiftName || '',
             date       : dateStr,
             shiftDisplay: roster?.duties ? roster.duties.map(d => `${d.startTime} - ${d.endTime}`).join('\n') : `${shiftStart} - ${shiftEnd}`,
             timeIn     : log.timeIn  ? new Date(log.timeIn).toISOString()  : null,

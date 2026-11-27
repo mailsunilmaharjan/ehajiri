@@ -32,6 +32,7 @@ import {
 } from '../services/standaloneDeviceService.js';
 import { connectDevice, syncDeviceLogs } from '../services/standaloneAttendanceSync.js';
 import { parseAttlog, saveAttlogs } from '../services/zktecoService.js';
+import { LOG_KIND_SQL, describeLogRow } from '../utils/punchVerify.js';
 
 // Weekly punch-acceptance schedule, encoded the way the legacy SDK's
 // SetTZInfo/GetTZInfo wants it: 7 days (Sun..Sat) x 8 chars (HHMM start +
@@ -359,7 +360,7 @@ router.get('/logs', async (req, res) => {
     }
     params.push(parseInt(limit), parseInt(offset));
     const { rows } = await pool.query(
-      `SELECT l.*, d.name AS device_name
+      `SELECT l.*, d.name AS device_name, ${LOG_KIND_SQL} AS kind
        FROM zkteco_attendance_logs l
        JOIN standalone_devices d ON d.serial_number = l.device_sn
        ${where}
@@ -367,7 +368,7 @@ router.get('/logs', async (req, res) => {
        LIMIT $${params.length - 1} OFFSET $${params.length}`,
       params
     );
-    res.json(rows);
+    res.json(rows.map(describeLogRow));
   } catch (err) { res.status(err.status || 500).json({ error: err.message }); }
 });
 

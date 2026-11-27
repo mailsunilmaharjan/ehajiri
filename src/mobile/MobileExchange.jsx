@@ -3,6 +3,7 @@ import api from '../api/client.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import useDateFormat from '../hooks/useDateFormat.js';
 import { Empty, Sheet, Spinner, useMT } from './kit.jsx';
+import { matchesStaffSearch } from '../utils/staffSearch.js';
 
 /* Duty Exchange on the phone.
    ExchangeSheet : a staff member picks a colleague (same department) to swap one day of duty with → request goes to the
@@ -17,7 +18,7 @@ export function ExchangeSheet({ date, myDuty, onClose, onDone }) {
   const [pick, setPick] = useState(null); const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false); const [err, setErr] = useState('');
   useEffect(() => { api.get(`/duty-exchange/candidates?date=${date}`).then(r => setList(Array.isArray(r) ? r : [])).catch(e => { setErr(e.message || 'Could not load'); setList([]); }); }, [date]);
-  const rows = (list || []).filter(u => !q.trim() || `${u.fullName} ${u.position || ''}`.toLowerCase().includes(q.trim().toLowerCase()));
+  const rows = (list || []).filter(u => !q.trim() || `${u.fullName} ${u.position || ''}`.toLowerCase().includes(q.trim().toLowerCase()) || matchesStaffSearch(q.trim(), u.fullName, u.id));
   const send = async () => {
     if (!pick) return setErr(mt('Choose a colleague first.'));
     setBusy(true); setErr('');

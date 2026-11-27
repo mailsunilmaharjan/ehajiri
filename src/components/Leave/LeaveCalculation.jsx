@@ -19,6 +19,7 @@ import useLeaveOpening from '../../hooks/useLeaveOpening.js';
 import { branchAbbr, staffRankCompare } from '../../utils/branchUtils.js';
 import { getNepalNow, getNepalTodayISO } from '../../utils/dateUtils.js';
 import { downloadBlob } from '../../utils/printHelper.js';
+import { matchesStaffSearch } from '../../utils/staffSearch.js';
 
 /* ─────────────────────────────────────────── */
 /* GridPager — pagination footer for the bespoke multi-column editable
@@ -113,7 +114,7 @@ const MultiSelectDropdown = ({ options, value, onChange, placeholder = 'All', ma
 
   const isAll    = value.length === 0;
   const toggle   = (v) => onChange(value.includes(v) ? value.filter(x => x !== v) : [...value, v]);
-  const filtered = localSearch ? options.filter(o => o.label.toLowerCase().includes(localSearch.toLowerCase())) : options;
+  const filtered = localSearch ? options.filter(o => matchesStaffSearch(localSearch, o.label, o.value)) : options;
   const display  = isAll ? null
     : value.length === 1 ? (options.find(o => o.value === value[0])?.label || value[0])
     : `${value.length} selected`;

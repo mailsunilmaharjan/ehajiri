@@ -7,6 +7,7 @@ import EmpMultiSelect from '../Common/EmpMultiSelect.jsx';
 import SearchableSelect from '../Common/SearchableSelect.jsx';
 import '../DataGrid/DataGrid.css';   // the staff grid uses the standard DataGrid look (.dg-th / .dg-td)
 import { hqBranchName, isHQBranch } from '../../utils/branchUtils.js';
+import { matchesDeviceId } from '../../utils/staffSearch.js';
 
 /* ── table helpers — same grid look and row height as the Staff Detail DataGrid (DataGrid.css: .dg-th / .dg-td) ── */
 const TH = ({ children, wide, className = '', style: s }) => (
@@ -163,7 +164,7 @@ const RecoApprovalModal = ({ employees, onClose }) => {
   const matchesFilter = useCallback((e) => {
     if (filterBranch.length && !filterBranch.includes(e.branch)) return false;
     if (filterDept.length && !filterDept.includes(e.department)) return false;
-    if (filterName && !e.fullName?.toLowerCase().includes(filterName.toLowerCase())) return false;
+    if (filterName && !e.fullName?.toLowerCase().includes(filterName.toLowerCase()) && !matchesDeviceId(e, filterName)) return false;
     return true;
   }, [filterName, filterBranch, filterDept]);
 

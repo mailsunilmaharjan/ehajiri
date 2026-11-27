@@ -1,6 +1,7 @@
 import React, { useState, useMemo, useRef, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import Avatar from './Avatar.jsx';
+import { matchesStaffSearch } from '../../utils/staffSearch.js';
 
 /* ─────────────────────────────────────────────────────────
    Multi-select employee dropdown with checkboxes — collapsed by default,
@@ -43,7 +44,7 @@ const EmpMultiSelect = ({ value = [], onChange, employees, postMap = {}, formatL
       sub: subLabel ? subLabel(e) : null };
   }), [employees, postMap, formatLabel, subLabel]);
 
-  const filtered   = search ? options.filter(o => o.label.toLowerCase().includes(search.toLowerCase())) : options;
+  const filtered   = search ? options.filter(o => matchesStaffSearch(search, o.label, o.id)) : options;
   const selOptions = options.filter(o => selected.includes(o.id));
   const selLabels  = selOptions.map(o => o.name);
 

@@ -19,10 +19,6 @@ const DEVICE_TYPES  = [
   { value:'card',        label:'Card + Fingerprint'                   },
 ];
 const CHECK_LABELS   = { 0:'Check In',1:'Check Out',2:'Break Out',3:'Break In',4:'OT In',5:'OT Out' };
-// 255 is ZKTeco's own sentinel for "not recorded" — the legacy standalone-SDK
-// General Log API doesn't reliably track verify method per record (unlike the
-// ADMS push protocol), so it reports this instead of a real code.
-const VERIFY_LABELS  = { 1:'Fingerprint',2:'Password',3:'Card',15:'Face',255:'Unknown' };
 const PRIV_LABELS    = { 0:'User',1:'Enroller',2:'Manager',6:'Admin',14:'Super Admin' };
 const FINGER_LABELS  = ['Right Pinky','Right Ring','Right Middle','Right Index','Right Thumb',
                         'Left Thumb','Left Index','Left Middle','Left Ring','Left Pinky'];
@@ -1633,11 +1629,12 @@ const ZKTecoDeviceSettings = () => {
 
   /* ── badge helpers ── */
   const vBadge = (v) => {
-    const m={1:['#1a56db','#eff6ff','#bfdbfe'],2:['#374151','#f3f4f6','#e5e7eb'],3:['#0369a1','#e0f2fe','#bae6fd'],15:['#7c3aed','#f5f3ff','#ddd6fe']};
+    const m={Finger:['#1a56db','#eff6ff','#bfdbfe'],Card:['#0369a1','#e0f2fe','#bae6fd'],Face:['#7c3aed','#f5f3ff','#ddd6fe'],PIN:['#92400e','#fef3c7','#fcd34d']};
     const [c,bg,b]=m[v]||['#374151','#f3f4f6','#e5e7eb'];
-    return <Badge color={c} bg={bg} border={b}>{VERIFY_LABELS[v]||`V${v}`}</Badge>;
+    return <Badge color={c} bg={bg} border={b}>{v||'Not reported'}</Badge>;
   };
   const cBadge = (t) => {
+    if (t == null || t === 255) return <span style={{ color:'#d1d5db' }}>—</span>; // device sent no in/out state
     const m={0:['#065f46','#d1fae5','#6ee7b7'],1:['#991b1b','#fee2e2','#fca5a5'],2:['#92400e','#fef3c7','#fcd34d'],3:['#1e40af','#dbeafe','#93c5fd'],4:['#5b21b6','#ede9fe','#c4b5fd'],5:['#9d174d','#fce7f3','#f9a8d4']};
     const [c,bg,b]=m[t]||['#374151','#f3f4f6','#e5e7eb'];
     return <Badge color={c} bg={bg} border={b}>{CHECK_LABELS[t]||`T${t}`}</Badge>;
@@ -1784,8 +1781,8 @@ const ZKTecoDeviceSettings = () => {
         );
       }
     },
-    { field:'check_type',  header:'Punch',  width:90,  render:v=>cBadge(v) },
-    { field:'verify_type', header:'Verify', width:100, render:v=>vBadge(v) },
+    { field:'punch_state',  header:'Punch',  width:90,  render:v=>cBadge(v) },
+    { field:'verify_label', header:'Verify', width:100, render:v=>vBadge(v) },
   ];
 
   /* ── device-users columns ── */

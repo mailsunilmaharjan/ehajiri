@@ -1,6 +1,7 @@
 import React, { useState, useRef, useEffect, forwardRef, useImperativeHandle } from 'react';
 import { createPortal } from 'react-dom';
 import Avatar from './Avatar.jsx';
+import { matchesStaffSearch } from '../../utils/staffSearch.js';
 
 /**
  * Searchable select with optional multi-select + checkboxes.
@@ -99,7 +100,7 @@ const SearchableSelect = forwardRef(({
     : (options.find(o => String(o.value) === String(value))?.label || placeholder);
 
   const filtered = options.filter(o =>
-    !search || o.label.toLowerCase().includes(search.toLowerCase())
+    matchesStaffSearch(search, o.label, o.value)
   );
   itemRefs.current = [];
 

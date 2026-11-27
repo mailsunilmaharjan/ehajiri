@@ -524,6 +524,11 @@ const TopMenu = () => {
                         <MIcon name="list" /> {t('Daily Attendance Report')}
                       </div>
                     )}
+                    {showAttnDaily && (
+                      <div className="tm-sub-item" onClick={() => navTo('/attendance/reports/raw-logs')}>
+                        <MIcon name="clipboard" /> {t('Multiple Raw Logs')}
+                      </div>
+                    )}
                     {showAttnHalf && (
                       <div className="tm-sub-item" onClick={() => navTo('/attendance/reports/half-monthly')}>
                         <MIcon name="activity" /> {t('Half Monthly Reports')}

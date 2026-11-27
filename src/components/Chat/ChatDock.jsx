@@ -3,12 +3,13 @@ import { useAuth } from '../../context/AuthContext.jsx';
 import { useData } from '../../context/DataContext.jsx';
 import { useChat } from '../../context/ChatContext.jsx';
 import ChatThread, { Avatar, staffLine } from './ChatThread.jsx';
+import { matchesDeviceId } from '../../utils/staffSearch.js';
 
 /* ─── Contacts popup — Facebook-style "start a chat" list from anywhere ── */
 const ContactsPopup = ({ onClose, employees, onlineIds, onPick }) => {
   const [search, setSearch] = useState('');
   const roster = useMemo(() => [...employees]
-    .filter(e => !search.trim() || e.fullName?.toLowerCase().includes(search.trim().toLowerCase()))
+    .filter(e => !search.trim() || e.fullName?.toLowerCase().includes(search.trim().toLowerCase()) || matchesDeviceId(e, search))
     .sort((a, b) => {
       const aOn = onlineIds.has(a.id) ? 0 : 1, bOn = onlineIds.has(b.id) ? 0 : 1;
       if (aOn !== bOn) return aOn - bOn;

@@ -44,6 +44,7 @@ import SaveButton from '../Common/SaveButton.jsx';
 import useSaveShortcut from '../../hooks/useSaveShortcut.js';
 import useNewShortcut from '../../hooks/useNewShortcut.js';
 import { getCurrentLocation } from '../../utils/geoUtils.js';
+import { matchesDeviceId } from '../../utils/staffSearch.js';
 
 /* ─────────────── constants ─────────────── */
 const ALL_DAYS = [
@@ -4406,7 +4407,7 @@ const Settings = () => {
                         <div style={{ maxHeight:340, overflowY:'auto', display:'flex', flexDirection:'column', gap:6 }}>
                           {(employees||[])
                             .filter(e => canon(e.role) !== assignModal.key)
-                            .filter(e => !assignSearch || e.fullName.toLowerCase().includes(assignSearch.toLowerCase()))
+                            .filter(e => !assignSearch || e.fullName.toLowerCase().includes(assignSearch.toLowerCase()) || matchesDeviceId(e, assignSearch))
                             .sort((a,b) => (a.fullName||'').localeCompare(b.fullName||''))
                             .map(emp => {
                               const cr = GROUPS.find(g => g.key === canon(emp.role));

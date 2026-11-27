@@ -35,6 +35,7 @@ import zktecoApiRouter, { enforceAccessValidity } from './routes/zktecoApi.js';
 import standaloneDevicesRouter from './routes/standaloneDevices.js';
 import standaloneSyncRouter    from './routes/standaloneSync.js';
 import attendanceRouter from './routes/attendance.js';
+import rawLogsRouter    from './routes/rawLogs.js';
 import licenseRouter    from './routes/license.js';
 import updaterRouter    from './routes/updater.js';
 import overtimeRouter   from './routes/overtime.js';
@@ -180,6 +181,7 @@ app.use('/api/standalone',licenseGuard, authGuard, requireRole('admin', 'superAd
 // so it authenticates with a per-device token (standaloneSyncTokenGuard)
 // instead of authGuard/requireRole. See routes/standaloneSync.js.
 app.use('/api/standalone-sync', licenseGuard, rateLimit({ windowMs: 60_000, max: 120 }), requireModuleEnabled(FLAG_KEYS.standaloneDevice, 'StandAlone Device'), standaloneSyncTokenGuard, standaloneSyncRouter);
+app.use('/api/attendance/raw-logs', licenseGuard, authGuard, rawLogsRouter);
 app.use('/api/attendance',licenseGuard, authGuard, attendanceRouter);
 app.use('/api/overtime',    licenseGuard, authGuard, overtimeRouter);
 app.use('/api/duty-roster', licenseGuard, authGuard, requireModuleEnabled(FLAG_KEYS.dutyRoster, 'Duty Roster'), dutyRosterRouter);

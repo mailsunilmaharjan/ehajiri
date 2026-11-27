@@ -213,15 +213,28 @@ export default function DocEntry() {
         // opened from a Task (＋ New Quotation): start with that task's customer and contact person already chosen
         const pre = isQuote ? cts.find((c) => String(c.id) === String(sp.get('contact'))) : null;
         const who = pre ? pre.persons?.find((p) => String(p.id) === String(sp.get('person'))) || pre.persons?.[0] : null;
+        const preCus = pre ? pa.find((p) => p.id === pre.party_id) : null;   // that contact is already an Accounts customer: use the customer
         const b2 = isQuote && sp.get('subject') ? { ...base, qt_subject: sp.get('subject').slice(0, 160) } : base;   // the task's name becomes the quotation subject
-        setF(pre ? { ...b2, contact_id: pre.id, party_name: pre.name, party_address: pre.address || '', qt_attn: who?.name || (pre.contact_info === 'personal' ? pre.name : '') } : b2);
+        setF(preCus ? { ...b2, party_id: preCus.id, price_level: preCus.price_level || 'mrp', qt_attn: who?.name || preCus.contact_person || '' }
+          : pre ? { ...b2, contact_id: pre.id, party_name: pre.name, party_address: pre.address || '', qt_attn: who?.name || (pre.contact_info === 'personal' ? pre.name : '') } : b2);
       }
     })().catch((e) => notify(e.message, 'err'));
   }, [type, refId, editId, fromCart]);
 
   const party = parties.find((p) => p.id === f?.party_id);
-  const contactList = useMemo(() => contacts.map((c) => ({ ...c, code: c.phone || '', group_name: c.address || '' })), [contacts]);
   const contactSel = contacts.find((c) => c.id === f?.contact_id);
+  // Quotation customer: Accounts customers and Contacts in one list. The quotation follows renames of whichever is chosen.
+  const quoteOpts = useMemo(() => {
+    if (!isQuote) return [];
+    const customers = new Set(parties.map((p) => p.id));
+    const own = f?.party_id ? null : f?.contact_id;
+    return [
+      ...parties.map((p) => ({ id: `p${p.id}`, name: p.name, code: `${p.code || ''} ${p.phone || ''}`, group_name: p.address || '', tag: 'Customer' })),
+      // a contact that already is an Accounts customer is listed once, as the customer (unless this quotation uses the contact)
+      ...contacts.filter((c) => c.id === own || !customers.has(c.party_id))
+        .map((c) => ({ id: `c${c.id}`, name: c.name, code: c.phone || '', group_name: c.address || '', tag: 'Contact' })),
+    ].sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }) || (a.tag === 'Customer' ? -1 : 1));
+  }, [isQuote, parties, contacts, f?.party_id, f?.contact_id]);
   const pickContact = (c) => { if (!c) return; setF((x) => ({ ...x, contact_id: c.id, party_id: null, party_name: c.name, party_address: c.address || '',
     qt_attn: c.persons?.[0]?.name || (c.contact_info === 'personal' ? c.name : '') })); };
   const itemOpts = useMemo(() => items.filter((i) => i.active || editId).map((i) => ({ ...i,
@@ -256,13 +269,20 @@ export default function DocEntry() {
   const pickParty = (pid, list = parties) => {
     const p = list.find((x) => x.id === pid);
     const level = p?.price_level || 'mrp';
-    const prevContact = parties.find((y) => y.id === f?.party_id)?.contact_person || '';
+    // the Attn. that was filled in automatically for the customer / contact chosen before
+    const prevContact = parties.find((y) => y.id === f?.party_id)?.contact_person
+      || (isQuote && !f?.party_id ? contactSel?.persons?.[0]?.name || (contactSel?.contact_info === 'personal' ? contactSel.name : '') : '') || '';
+    // changing the customer of a saved quotation keeps its quoted rates and price type
+    const keepRates = isQuote && !!editId;
     setF((x) => ({ ...x, party_id: pid,
+      ...(isQuote ? { contact_id: null, party_name: '', party_pan: '', party_address: '' } : {}),
       // quotation: Attn. follows the customer's main contact person unless it was typed by hand
-      ...(isQuote && !editId && p?.contact_person && (!x.qt_attn || x.qt_attn === prevContact) ? { qt_attn: p.contact_person } : {}), price_level: isSale ? level : x.price_level, credit_days: String(p?.credit_days || ''),
+      ...(isQuote && !editId && (!x.qt_attn || x.qt_attn === prevContact) ? { qt_attn: p?.contact_person || '' } : {}),
+      price_level: isSale && !keepRates ? level : x.price_level, credit_days: String(p?.credit_days || ''),
       payment_mode: pid && x.payment_mode === 'cash' && isSale && !editId ? 'credit'
         : !pid && ['credit', 'cheque'].includes(x.payment_mode) ? 'cash' : x.payment_mode }));
-    if (isSale && !ref) setLines((ls) => ls.map((l) => (l.item_id ? { ...l, ...priceOf(itemById[l.item_id], level) } : l)));
+    // a quotation's typed rates are only replaced when the new customer has a different price type
+    if (isSale && !ref && !keepRates && (!isQuote || level !== f?.price_level)) setLines((ls) => ls.map((l) => (l.item_id ? { ...l, ...priceOf(itemById[l.item_id], level) } : l)));
   };
   const changeLevel = (level) => {
     setF({ ...f, price_level: level });
@@ -384,9 +404,10 @@ export default function DocEntry() {
             {(() => { const ad = party ? party.address : isQuote && contactSel ? contactSel.address : f.party_address;
               return ad ? <span className="dv-addr2">Address: <b>{ad}</b></span> : null; })()}</span>
             <span className="inline">
-              {isQuote && !f.party_id ? (
-                <AccountSelect accounts={contactList} value={f.contact_id} onChange={(cid) => pickContact(contacts.find((c) => c.id === cid))}
-                  placeholder="Search Contact list…" onAdd={(q) => setAddParty({ name: q })} />
+              {isQuote ? (
+                <AccountSelect accounts={quoteOpts} nameFirst value={f.party_id ? `p${f.party_id}` : f.contact_id ? `c${f.contact_id}` : null}
+                  onChange={(key) => { const n = Number(key.slice(1)); if (key[0] === 'p') pickParty(n); else pickContact(contacts.find((c) => c.id === n)); }}
+                  placeholder="Search customer or contact…" onAdd={(q) => setAddParty({ name: q })} />
               ) : (
                 <AccountSelect accounts={parties} value={f.party_id} onChange={(pid) => pickParty(pid)}
                   placeholder={isSale && meta.role !== 'order' ? 'Search… (empty = walk-in cash)' : 'Search…'}
@@ -646,9 +667,9 @@ export default function DocEntry() {
           }} />
       )}
       {addParty && (
-        <QuickParty type={isSale ? 'customer' : 'supplier'} name={addParty.name} asContact={isQuote && !f.party_id} onClose={() => setAddParty(null)}
+        <QuickParty type={isSale ? 'customer' : 'supplier'} name={addParty.name} asContact={isQuote} onClose={() => setAddParty(null)}
           onSaved={async (p) => {
-            if (isQuote && !f.party_id) { setContacts((cs) => [...cs, p]); pickContact(p); setAddParty(null); return; }
+            if (isQuote) { setContacts((cs) => [...cs, p]); pickContact(p); setAddParty(null); return; }
             const pa = await api.get('/parties', { type: isSale ? 'customer' : 'supplier' });
             setParties(pa); setAddParty(null); pickParty(p.id, pa);
           }} />

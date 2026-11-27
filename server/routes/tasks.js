@@ -6,6 +6,7 @@ import { requireRole } from '../middleware/roleGuard.js';
 import { broadcastNotification } from '../services/liveNotifications.js';
 import { sendTaskAssigned, sendTaskCompleted } from '../services/emailService.js';
 import { logError } from '../utils/logError.js';
+import { currentNameSql } from '../services/accounts/quoteName.js';
 
 const router = Router();
 
@@ -414,7 +415,7 @@ router.get('/accounts-quotations', async (req, res) => {
     if (!(await pool.query("SELECT to_regclass('public.acc_docs') AS t")).rows[0].t) return res.json([]);
     const cid = parseInt(req.query.contactId) || 0;
     const { rows } = await pool.query(
-      `SELECT d.id, d.doc_no, d.party_name, d.qt_subject AS subject, d.status, d.doc_date
+      `SELECT d.id, d.doc_no, ${currentNameSql('d')} AS party_name, d.qt_subject AS subject, d.status, d.doc_date
          FROM acc_docs d
         WHERE d.doc_type = 'QT' AND d.status <> 'cancelled'
           AND ($1 = 0 OR d.contact_id = $1 OR d.party_id IN (SELECT id FROM acc_ledgers WHERE contact_id = $1))

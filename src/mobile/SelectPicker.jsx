@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Icon, useMT } from './kit.jsx';
+import { matchesStaffSearch } from '../utils/staffSearch.js';
 
 /* Turns every drop-down (<select>) in the phone app into a bottom-sheet pick list - big tap targets, the current choice ticked,
    a search box when the list is long - instead of the small browser pop-up. It works on the website's own forms (leave, visit,
@@ -44,7 +45,7 @@ export default function SelectPicker() {
   const shown = useMemo(() => {
     if (!st) return [];
     const s = q.trim().toLowerCase();
-    return s ? st.options.filter(o => o.label.toLowerCase().includes(s)) : st.options;
+    return s ? st.options.filter(o => matchesStaffSearch(s, o.label, o.value)) : st.options;
   }, [st, q]);
 
   if (!st) return null;

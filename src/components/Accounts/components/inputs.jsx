@@ -200,7 +200,7 @@ export function BsDateInput({ value, onChange, showAd = true, autoFocus = false 
 
 /** Searchable ledger picker. accounts = [{id, code, name, group_name}] */
 /** onNew(typed): F1 or Alt+N in the box (or the "+ New …" row in the list) creates a new entry — e.g. a new product. */
-export function AccountSelect({ accounts, value, onChange, placeholder = 'Search ledger…', filter, onEmptyEnter, onAdd, onNew, newLabel = 'product', autoFocus }) {
+export function AccountSelect({ accounts, value, onChange, placeholder = 'Search ledger…', filter, onEmptyEnter, onAdd, onNew, newLabel = 'product', autoFocus, nameFirst }) {
   const list = useMemo(() => (filter ? accounts.filter(filter) : accounts), [accounts, filter]);
   const current = list.find((a) => a.id === value) || accounts.find((a) => a.id === value);
   // A party that is both customer and supplier has two ledgers with the same name — tell them apart (only when both are in this list)
@@ -224,8 +224,13 @@ export function AccountSelect({ accounts, value, onChange, placeholder = 'Search
   const matches = useMemo(() => {
     const s = q.trim().toLowerCase();
     const m = s ? list.filter((a) => `${a.name} ${a.code} ${a.group_name}`.toLowerCase().includes(s)) : list;
+    // nameFirst: names starting with the typed text come first, then a later word starting with it, then the rest
+    if (nameFirst && s) {
+      const rank = (a) => { const n = String(a.name).toLowerCase(); return n.startsWith(s) ? 0 : n.includes(` ${s}`) ? 1 : n.includes(s) ? 2 : 3; };
+      return [...m].sort((a, b) => rank(a) - rank(b)).slice(0, 50);
+    }
     return m.slice(0, 50);
-  }, [q, list]);
+  }, [q, list, nameFirst]);
 
   const input = useRef(null);
   const arrowed = useRef(false);
@@ -277,7 +282,7 @@ export function AccountSelect({ accounts, value, onChange, placeholder = 'Search
           {onAdd && q && <li className="add" onMouseDown={(e) => { e.preventDefault(); setOpen(false); onAdd(q); }}>+ Add “{q}”</li>}
           {matches.map((a, i) => (
             <li key={a.id} ref={i === hi ? hiRef : undefined} className={`${i === hi ? 'hi' : ''} ${a.id === value ? 'cur' : ''}`} onMouseDown={(e) => { e.preventDefault(); pick(a, true); }}>
-              <span>{label(a)}</span>
+              <span>{label(a)}</span>{a.tag && <small>{a.tag}</small>}
             </li>
           ))}
         </ul>
