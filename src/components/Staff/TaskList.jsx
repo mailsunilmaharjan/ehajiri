@@ -1606,7 +1606,7 @@ const TaskList = ({ fieldVisitOnly = false }) => {
   };
 
   return (
-    <div style={{ padding: '8px 14px 0', display: 'flex', flexDirection: 'column', height: 'calc(100vh - 60px)', boxSizing: 'border-box' }}>
+    <div style={{ padding: '8px 14px 0', display: 'flex', flexDirection: 'column', height: 'calc(100vh - 50px)', boxSizing: 'border-box' }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 16, marginBottom: 8, flexShrink: 0 }}>
         <h1 className="page-title" style={{ flexShrink: 0 }}>
           {fieldVisitOnly ? '🚗 Field Visit' : '✅ Task'}

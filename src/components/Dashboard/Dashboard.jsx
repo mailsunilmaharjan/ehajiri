@@ -5,29 +5,34 @@ import { useData } from '../../context/DataContext.jsx';
 import { useSettings } from '../../context/SettingsContext.jsx';
 import { useLanguage } from '../../context/LanguageContext.jsx';
 import api from '../../api/client.js';
-import { getNepalTodayISO, getNepalNow, adToBS, bsToAD, getBSDays, BS_MONTHS_NP, BS_MONTHS_EN, toNepaliDigits } from '../../utils/dateUtils.js';
-import { ChartLegend, HalfDonut, Av, AvatarStack, SeverityBars } from './charts.jsx';
+import { getNepalTodayISO, getNepalNow, addDaysISO, adToBS, bsToAD, getBSDays, BS_MONTHS_NP, BS_MONTHS_EN, toNepaliDigits } from '../../utils/dateUtils.js';
+import { ChartLegend, HalfDonut, Av, AvatarStack } from './charts.jsx';
+import PeoplePanel, { toPerson } from './PeoplePanel.jsx';
+import DashboardDatePicker from './DashboardDatePicker.jsx';
 import MyMonthlyCalendar from './MyMonthlyCalendar.jsx';
 import useRecoApproval from '../../hooks/useRecoApproval.js';
 import useDateFormat from '../../hooks/useDateFormat.js';
 
 const STYLES = `
-  .adb-p { padding:20px 22px; background:#f1f5f9; min-height:100vh; min-height:100dvh; }
-  .adb-grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(360px, 1fr)); gap:16px; align-items:start; margin-bottom:16px; }
-  .adb-grid3 { display:grid; grid-template-columns:repeat(auto-fit, minmax(300px, 1fr)); gap:16px; align-items:stretch; margin-bottom:16px; }
-  .adb-grid6 { display:grid; grid-template-columns:repeat(auto-fit, minmax(190px, 1fr)); gap:12px; margin-bottom:16px; }
-  .adb-grid-cal { display:grid; grid-template-columns:2.2fr 1fr; gap:16px; align-items:stretch; margin-bottom:16px; }
-  @media(max-width:900px){ .adb-p { padding:14px 16px; } }
+  .adb-p { padding:8px 14px; background:#f1f5f9; min-height:100vh; min-height:100dvh; }
+  .adb-grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(360px, 1fr)); gap:10px; align-items:start; margin-bottom:10px; }
+  .adb-grid3 { display:grid; grid-template-columns:repeat(auto-fit, minmax(300px, 1fr)); gap:10px; align-items:stretch; margin-bottom:10px; }
+  .adb-grid6 { display:grid; grid-template-columns:repeat(auto-fit, minmax(170px, 1fr)); gap:8px; margin-bottom:10px; }
+  .adb-grid-cal { display:grid; grid-template-columns:2.2fr 1fr; gap:10px; align-items:stretch; margin-bottom:10px; }
+  @media(max-width:900px){ .adb-p { padding:8px 10px; } }
   @media(max-width:400px){ .adb-grid{ grid-template-columns:1fr; } }
   @media(max-width:860px){ .adb-grid-cal{ grid-template-columns:1fr; } }
   .adb-card { background:#fff; border:1px solid #e2e8f0; border-radius:12px; box-shadow:0 1px 4px rgba(0,0,0,.05); overflow:hidden; }
   .adb-head { display:flex; justify-content:space-between; align-items:center; gap:10px;
     padding:16px 20px; border-left:3px solid #f97316; border-bottom:1px solid #eef1f5; }
-  .adb-hbox { display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:14px;
-    padding:10px 12px 10px 14px; background:#fff; border:1px solid #e2e8f0; border-left:3px solid #f97316; border-radius:6px; }
-  .adb-title { margin:0; font-size:15px; font-weight:800; color:#1e293b; }
-  .adb-btn { display:inline-flex; align-items:center; gap:6px; font-size:12px; font-weight:600; color:#475569;
-    background:#fff; border:1px solid #e2e8f0; border-radius:8px; padding:7px 13px; cursor:pointer; white-space:nowrap; }
+  .adb-hbox { display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:8px;
+    padding:4px 8px 4px 10px; background:linear-gradient(90deg,#fff7ed,#fff 70%); border:1px solid #e2e8f0; border-left:4px solid #f97316; border-radius:6px; }
+  .adb-people { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:10px; align-items:stretch; margin-bottom:10px; }
+  @media(min-width:1800px){ .adb-people{ grid-template-columns:repeat(4, minmax(0, 1fr)); } }
+  @media(max-width:960px){ .adb-people{ grid-template-columns:minmax(0, 1fr); } }
+  .adb-title { margin:0; font-size:13px; font-weight:700; color:#1e293b; }
+  .adb-btn { display:inline-flex; align-items:center; gap:6px; font-size:11.5px; font-weight:600; color:#475569;
+    background:#fff; border:1px solid #e2e8f0; border-radius:7px; padding:4px 10px; cursor:pointer; white-space:nowrap; }
   .adb-btn:hover { background:#f8fafc; }
   .adb-btn-solid { background:#f97316; color:#fff; border-color:#f97316; }
   .adb-btn-solid:hover { background:#ea580c; }
@@ -94,19 +99,19 @@ const StatCardV2 = ({ label, value, icon, iconBg, delta, deltaGood, deltaLabel, 
   const hasGender = male !== undefined;
   return (
     <div className="adb-card" onClick={onClick}
-      style={{ padding: '12px 14px', cursor: onClick ? 'pointer' : 'default', transition: 'box-shadow .15s',
+      style={{ padding: '7px 10px', cursor: onClick ? 'pointer' : 'default', transition: 'box-shadow .15s',
         background: bg || '#fff', borderColor: borderColor || '#e2e8f0' }}
       onMouseEnter={onClick ? (e => e.currentTarget.style.boxShadow = '0 2px 10px rgba(0,0,0,.1)') : undefined}
       onMouseLeave={onClick ? (e => e.currentTarget.style.boxShadow = '') : undefined}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 6 }}>
-        <span style={{ fontSize: 12, color: '#64748b', fontWeight: 600 }}>{label}</span>
-        <div style={{ width: 32, height: 32, borderRadius: '50%', background: iconBg,
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 1 }}>
+        <span style={{ fontSize: 11.5, color: '#64748b', fontWeight: 600 }}>{label}</span>
+        <div style={{ width: 26, height: 26, borderRadius: '50%', background: iconBg,
           display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 14, color: '#fff', flexShrink: 0 }}>
           {icon}
         </div>
       </div>
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-        <span style={{ fontSize: 23, fontWeight: 800, color: '#1e293b', lineHeight: 1 }}>{value ?? 0}</span>
+        <span style={{ fontSize: 19, fontWeight: 800, color: '#1e293b', lineHeight: 1 }}>{value ?? 0}</span>
         {hasGender && (
           <div style={{ display: 'flex', gap: 3, flexWrap: 'wrap' }}>
             <span style={{ fontSize: 9.5, fontWeight: 700, color: '#2563eb', background: '#eff6ff',
@@ -121,9 +126,9 @@ const StatCardV2 = ({ label, value, icon, iconBg, delta, deltaGood, deltaLabel, 
         )}
       </div>
       {hasDelta && (
-        <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', marginTop: 6 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', marginTop: 3 }}>
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3, fontSize: 10.5, fontWeight: 700,
-            padding: '2px 7px', borderRadius: 20,
+            padding: '1px 6px', borderRadius: 20,
             background: isGood === false ? '#fee2e2' : isGood === true ? '#dcfce7' : '#f1f5f9',
             color: isGood === false ? '#991b1b' : isGood === true ? '#166534' : '#64748b' }}>
             {delta === 0 ? '—' : isUp ? '↑' : '↓'} {Math.abs(delta)}%
@@ -160,11 +165,11 @@ export default function Dashboard() {
   const isTeamScoped = isBranchManager || isDeptHead;
 
   const today = getNepalTodayISO();
-  const yesterday = useMemo(() => {
-    const d = new Date(today + 'T00:00:00');
-    d.setDate(d.getDate() - 1);
-    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-  }, [today]);
+  // The day picked on a "Today" button ('' = today). Attendance cards show that day.
+  const [pickedDate, setPickedDate] = useState('');
+  const viewDate = pickedDate && pickedDate < today ? pickedDate : today;
+  const isViewToday = viewDate === today;
+  const dayBefore = addDaysISO(viewDate, -1);
 
   // "This month" for every monthly stat on this dashboard (My Monthly
   // Attendance Overview, My Leave/Office Visit/Late-Early lists, Top
@@ -194,8 +199,12 @@ export default function Dashboard() {
     };
   }, [settings?.defaultCalendar]);
 
-  const [todayAttn, setTodayAttn] = useState([]);
-  const [yesterdayAttn, setYesterdayAttn] = useState([]);
+  // Rows are kept with the date they belong to, so another day's numbers are never shown while loading.
+  const [dayAttn, setDayAttn] = useState({ date: '', rows: [] });
+  const [prevAttn, setPrevAttn] = useState({ date: '', rows: [] });
+  const attnLoading = dayAttn.date !== viewDate;
+  const todayAttn = useMemo(() => (dayAttn.date === viewDate ? dayAttn.rows : []), [dayAttn, viewDate]);
+  const yesterdayAttn = prevAttn.date === dayBefore ? prevAttn.rows : [];
   const [monthly, setMonthly] = useState(null);
   const [missingRequests, setMissingRequests] = useState([]);
   const [manualPostings, setManualPostings] = useState([]);
@@ -225,14 +234,15 @@ export default function Dashboard() {
   }, [isEmployee, currentUser?.id, currentMonthRange]);
 
   useEffect(() => {
-    if (!currentUser) return;
-    api.get(`/attendance/daily?date=${today}${isTeamScoped ? '&orgScope=1' : ''}`).then(d => setTodayAttn(d.rows || [])).catch(() => setTodayAttn([]));
-  }, [currentUser, isTeamScoped, today]);
-
-  useEffect(() => {
-    if (!currentUser) return;
-    api.get(`/attendance/daily?date=${yesterday}${isTeamScoped ? '&orgScope=1' : ''}`).then(d => setYesterdayAttn(d.rows || [])).catch(() => setYesterdayAttn([]));
-  }, [currentUser, isTeamScoped, yesterday]);
+    if (!currentUser) return undefined;
+    let live = true;
+    const load = (date, set) => api.get(`/attendance/daily?date=${date}${isTeamScoped ? '&orgScope=1' : ''}`)
+      .then(d => { if (live) set({ date, rows: d.rows || [] }); })
+      .catch(() => { if (live) set({ date, rows: [] }); });
+    load(viewDate, setDayAttn);
+    load(dayBefore, setPrevAttn);
+    return () => { live = false; };
+  }, [currentUser, isTeamScoped, viewDate, dayBefore]);
 
   useEffect(() => {
     if (!currentUser) return;
@@ -300,7 +310,7 @@ export default function Dashboard() {
 
   // Company name + today's date (English and Nepali/BS), shown atop Overview Statistics.
   const companyName = getCompanyName ? getCompanyName('en') : (settings.companyNameEn || 'eHajiri TMS');
-  const nowForHeader = getNepalNow();
+  const nowForHeader = new Date(`${viewDate}T00:00:00`);
   const dateLabelEn = nowForHeader.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
   const bsForHeader = adToBS(nowForHeader);
   const dateLabelNp = bsForHeader ? `${bsForHeader.day} ${BS_MONTHS_NP[bsForHeader.month - 1]} ${bsForHeader.year}` : '';
@@ -319,6 +329,7 @@ export default function Dashboard() {
   const yLate    = yesterdayAttn.filter(r => r.lateIn && r.lateIn.startsWith('Late By')).length;
   const yTotal   = yesterdayAttn.length || 1;
   const yPct     = Math.round((yPresent / yTotal) * 100);
+  const vsLabel  = isViewToday ? L('हिजोको तुलनामा', 'vs yesterday') : L('अघिल्लो दिनको तुलनामा', 'vs day before');
   const pctChange = (t, y) => (y === 0 ? (t === 0 ? 0 : 100) : Math.round(((t - y) / y) * 100));
 
   // Only requests assigned to me (recommender/approver), not every pending one.
@@ -334,7 +345,7 @@ export default function Dashboard() {
   const monthlyAllStats = monthly?.allStats || [];
 
   // Late Arrivals & Alerts — parsed "Late By HH:MM" (2-digit hours) into a 1-5 severity level.
-  // Top 5 shown, "View More" links to the full daily report for everyone else.
+  // Most late first.
   const lateArrivalsAll = todayAttn
     .filter(r => r.lateIn && r.lateIn.startsWith('Late By'))
     .map(r => {
@@ -344,7 +355,6 @@ export default function Dashboard() {
       return { ...r, minsLate, level };
     })
     .sort((a, b) => b.minsLate - a.minsLate);
-  const lateArrivalsList = lateArrivalsAll.slice(0, 5);
 
   // Early departures — parsed "Early Out HH:MM" the same way as lateIn, for the
   // "Late In & Early Out" tab. No approval workflow exists for lateness/early-out
@@ -477,8 +487,7 @@ export default function Dashboard() {
   // Clock-In/Out — everyone who punched in today, most recent first.
   const clockedIn = presentR
     .slice()
-    .sort((a, b) => new Date(b.timeIn) - new Date(a.timeIn))
-    .slice(0, 6);
+    .sort((a, b) => new Date(b.timeIn) - new Date(a.timeIn));
 
   // Only the concerned recommender/approver sees a pending request (admin
   // included) — same rule as the notification bell. If the applicant picked a
@@ -633,7 +642,7 @@ export default function Dashboard() {
   // for admin/manager, or beside "Notice / Message to Me" for an employee
   // (whose version of that row otherwise only has one other card in it).
   const renderUpcomingHolidayCard = (extraStyle) => (
-    <div className="adb-card" style={{ padding: '16px 18px', ...extraStyle }}>
+    <div className="adb-card" style={{ padding: '10px 12px', ...extraStyle }}>
       <div className="adb-hbox">
         <p className="adb-title">{L('आगामी सार्वजनिक बिदा', 'Upcoming Public Holiday')}</p>
         <button className="adb-btn" onClick={() => navigate('/settings')}>{L('सबै हेर्नुहोस्', 'View All')}</button>
@@ -652,7 +661,7 @@ export default function Dashboard() {
                 </div>
               </div>
               <div style={{ minWidth: 0 }}>
-                <p style={{ margin: 0, fontSize: 13, fontWeight: 700, color: '#1e293b' }}>{h.name}</p>
+                <p style={{ margin: 0, fontSize: 12.5, fontWeight: 700, color: '#1e293b' }}>{h.name}</p>
                 <p style={{ margin: '1px 0 0', fontSize: 11, color: '#94a3b8' }}>{fd(h.startDate)}</p>
                 {h.endDate && h.endDate !== h.startDate && (
                   <p style={{ margin: '1px 0 0', fontSize: 11, color: '#94a3b8' }}>{L('सम्म', 'Until')} {fd(h.endDate)}</p>
@@ -695,21 +704,29 @@ export default function Dashboard() {
 
   if (!currentUser) return null;
 
+  const asPerson = (r, extra) => toPerson(r, getEmployeeById(r.id), extra);
+  const openDaily = (quick) => () => {
+    const query = [quick && `quick=${quick}`, !isViewToday && `date=${viewDate}`].filter(Boolean).join('&');
+    navigate(`/attendance/reports/daily${query ? `?${query}` : ''}`);
+  };
+  const datePicker = <DashboardDatePicker value={viewDate} onChange={setPickedDate} />;
+  const emptyFor = (todayText, dayText) => (attnLoading ? L('लोड हुँदैछ…', 'Loading…') : isViewToday ? todayText : dayText);
+
   return (
     <div className="adb-p">
       <style>{STYLES}</style>
 
       {/* Dashboard header */}
-      <div className="adb-card" style={{ padding: '16px 18px 4px', marginBottom: 16 }}>
+      <div className="adb-card" style={{ padding: '8px 12px 4px', marginBottom: 10 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start',
-          paddingBottom: 12, marginBottom: 14, borderBottom: '1px solid #eef1f5', flexWrap: 'wrap', gap: 8 }}>
+          paddingBottom: 6, marginBottom: 8, borderBottom: '1px solid #eef1f5', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
           <div style={{ display: 'flex', alignItems: 'baseline', flexWrap: 'wrap', gap: 8 }}>
-            <p style={{ margin: 0, fontSize: 15, fontWeight: 800, color: '#000000' }}>{L('ड्यासबोर्ड', 'Dashboard')}</p>
-            <span style={{ fontSize: 13, fontWeight: 700, color: '#000000' }}>
+            <p style={{ margin: 0, fontSize: 13, fontWeight: 700, color: '#000000' }}>{L('ड्यासबोर्ड', 'Dashboard')}</p>
+            <span style={{ fontSize: 12.5, fontWeight: 700, color: '#000000' }}>
               - 🏢 {companyName}
               {isBranchManager && currentUser?.branch && <> - {L('शाखा', 'Branch')} : {currentUser.branch}</>}
             </span>
-            <span style={{ fontSize: 13, fontWeight: 500, color: '#000000' }}>
+            <span style={{ fontSize: 12, fontWeight: 500, color: '#000000' }}>
               , 📅 {dateLabelEn}{dateLabelNp && <> · {dateLabelNp}</>}
             </span>
           </div>
@@ -717,7 +734,7 @@ export default function Dashboard() {
             {licenseInfo?.expires && (
               <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap',
                 background: '#eff6ff', border: '1px solid #bfdbfe', borderRadius: 8,
-                padding: '6px 14px', fontSize: 11.5 }}>
+                padding: '4px 12px', fontSize: 11.5 }}>
                 <span style={{ color: '#374151' }}>
                   {L('सक्रिय', 'Activated')} : <strong style={{ color: '#111827' }}>{fmtLicDate(licenseInfo.issuedAt)}</strong>
                 </span>
@@ -734,7 +751,7 @@ export default function Dashboard() {
                 </span>
               </div>
             )}
-            <button className="adb-btn"><StatIcon name="calendar" size={13} />{L('आज', 'Today')}</button>
+            {!isEmployee && datePicker}
           </div>
         </div>
         {!isEmployee && (
@@ -742,31 +759,31 @@ export default function Dashboard() {
             <StatCardV2 label={L('कुल कर्मचारी', 'Total Employees')} value={total} icon={<StatIcon name="users" />} iconBg="#f97316"
               bg="#fff7ed" borderColor="#fed7aa"
               male={totalG.male} female={totalG.female} other={totalG.other} />
-            <StatCardV2 label={L('आज उपस्थित', 'Present Today')} value={presentR.length} icon={<StatIcon name="checkCircle" />} iconBg="#0f3d57"
+            <StatCardV2 label={isViewToday ? L('आज उपस्थित', 'Present Today') : L('उपस्थित', 'Present')} value={presentR.length} icon={<StatIcon name="checkCircle" />} iconBg="#0f3d57"
               bg="#f0fdf4" borderColor="#bbf7d0"
-              delta={pctChange(presentR.length, yPresent)} deltaGood={true} deltaLabel={L('हिजोको तुलनामा', 'vs yesterday')}
+              delta={pctChange(presentR.length, yPresent)} deltaGood={true} deltaLabel={vsLabel}
               male={presentG.male} female={presentG.female} other={presentG.other} />
-            <StatCardV2 label={L('आज अनुपस्थित', 'Absent Today')} value={absentR.length} icon={<StatIcon name="xCircle" />} iconBg="#f59e0b"
+            <StatCardV2 label={isViewToday ? L('आज अनुपस्थित', 'Absent Today') : L('अनुपस्थित', 'Absent')} value={absentR.length} icon={<StatIcon name="xCircle" />} iconBg="#f59e0b"
               bg="#fff5f5" borderColor="#fecaca"
-              delta={pctChange(absentR.length, yAbsent)} deltaGood={false} deltaLabel={L('हिजोको तुलनामा', 'vs yesterday')}
+              delta={pctChange(absentR.length, yAbsent)} deltaGood={false} deltaLabel={vsLabel}
               male={absentG.male} female={absentG.female} other={absentG.other}
-              onClick={() => navigate('/attendance/reports/daily?quick=absent')} />
+              onClick={openDaily('absent')} />
             <StatCardV2 label={L('बिदामा', 'On Leave')} value={onLeaveToday.length} icon={<StatIcon name="sun" />} iconBg="#8b5cf6"
               bg="#f5f3ff" borderColor="#ddd6fe"
-              onClick={() => navigate('/attendance/reports/daily?quick=leave')} />
+              onClick={openDaily('leave')} />
             <StatCardV2 label={L('कार्यालय भ्रमणमा', 'On Office Visit')} value={onVisitToday.length} icon={<StatIcon name="mapPin" />} iconBg="#0d9488"
               bg="#f0fdfa" borderColor="#99f6e4"
-              onClick={() => navigate('/attendance/reports/daily?quick=visit')} />
+              onClick={openDaily('visit')} />
             <StatCardV2 label={L('ढिलो आगमन', 'Late Arrivals')} value={lateR.length} icon={<StatIcon name="clock" />} iconBg="#3b82f6"
               bg="#eff6ff" borderColor="#bfdbfe"
-              delta={pctChange(lateR.length, yLate)} deltaGood={false} deltaLabel={L('हिजोको तुलनामा', 'vs yesterday')}
+              delta={pctChange(lateR.length, yLate)} deltaGood={false} deltaLabel={vsLabel}
               male={lateG.male} female={lateG.female} other={lateG.other}
-              onClick={() => navigate('/attendance/reports/daily?quick=late-early')} />
+              onClick={openDaily('late-early')} />
             {!isAdmin && (
               <>
                 <StatCardV2 label={L('उपस्थिति दर', 'Attendance Rate')} value={`${pct}%`} icon={<StatIcon name="barChart" />} iconBg="#8b5cf6"
                   bg="#f5f3ff" borderColor="#ddd6fe"
-                  delta={pctChange(pct, yPct)} deltaGood={true} deltaLabel={L('हिजोको तुलनामा', 'vs yesterday')} />
+                  delta={pctChange(pct, yPct)} deltaGood={true} deltaLabel={vsLabel} />
                 <StatCardV2 label={L('विचाराधीन नियमितीकरण', 'Pending Regularizations')} value={pendingMissingTotal} icon={<StatIcon name="fileText" />} iconBg="#ef4444"
                   bg="#fef2f2" borderColor="#fecaca" />
               </>
@@ -775,90 +792,28 @@ export default function Dashboard() {
         )}
       </div>
 
-      {/* Late Arrivals & Alerts / On Leave / On Office Visit — company-wide, not for Employee role */}
+      {/* Late Arrivals / Absent / On Leave / On Office Visit — company-wide, not for Employee role */}
       {!isEmployee && (
-      <div style={{ display: 'flex', gap: 16, alignItems: 'stretch', flexWrap: 'wrap', marginBottom: 16 }}>
-        <div className="adb-card" style={{ padding: '16px 18px', flex: '1.4 1 360px', minWidth: 360 }}>
-          <div className="adb-hbox">
-            <p className="adb-title">{L('ढिलो आगमन र सूचनाहरू', 'Late Arrivals & Alerts')}</p>
-            <button className="adb-btn"><StatIcon name="calendar" size={13} />{L('आज', 'Today')}</button>
-          </div>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-            {lateArrivalsList.length === 0 ? <Empty msg={L('आज ढिलो आगमन छैन', 'No late arrivals today')} /> : lateArrivalsList.map(r => (
-              <div key={r.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-                gap: 12, background: '#fff', border: '1px solid #e2e8f0', borderRadius: 10, padding: '12px 16px',
-                boxShadow: '0 1px 2px rgba(0,0,0,.04)', flexWrap: 'wrap' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 12, minWidth: 0 }}>
-                  <Av name={r.fullName} photo={getEmployeeById(r.id)?.profilePhoto} size={36} />
-                  <div style={{ minWidth: 0 }}>
-                    <p style={{ margin: 0, fontSize: 13, fontWeight: 700, color: '#1e293b' }}>{r.fullName}</p>
-                    <p style={{ margin: '1px 0 0', fontSize: 11, color: '#94a3b8' }}>{r.postFull || r.postShort || '—'}</p>
-                  </div>
-                </div>
-                <span style={{ fontSize: 12, color: '#64748b' }}>{L('चेक-इन', 'Check-in')}: <strong style={{ color: '#1e293b' }}>{fmtTime(r.timeIn)}</strong></span>
-                <SeverityBars level={r.level} color="#f97316" />
-              </div>
-            ))}
-          </div>
-          {lateArrivalsAll.length > 5 && (
-            <div style={{ marginTop: 12 }}>
-              <button className="adb-btn" style={{ width: '100%', justifyContent: 'center' }}
-                onClick={() => navigate('/attendance/reports/daily')}>
-                {L(`थप हेर्नुहोस् (थप ${lateArrivalsAll.length - 5})`, `View More (${lateArrivalsAll.length - 5} more)`)}
-              </button>
-            </div>
-          )}
-        </div>
-
-        <div className="adb-card" style={{ padding: '16px 18px', flex: '1 1 280px', minWidth: 280 }}>
-          <div className="adb-hbox">
-            <p className="adb-title">{L('बिदामा', 'On Leave')}</p>
-            <button className="adb-btn" onClick={() => navigate('/leave/approval')}><StatIcon name="calendar" size={13} />{L('आज', 'Today')}</button>
-          </div>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 10, maxHeight: 320, overflowY: 'auto', paddingRight: 4 }}>
-            {onLeaveToday.length === 0 ? <Empty msg={L('आज कोही बिदामा छैन', 'No one on leave today')} /> : onLeaveToday.map(r => (
-              <div key={r.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-                gap: 10, background: '#fff', border: '1px solid #e2e8f0', borderRadius: 10, padding: '10px 12px',
-                boxShadow: '0 1px 2px rgba(0,0,0,.04)', flexWrap: 'wrap' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
-                  <Av name={r.fullName} photo={getEmployeeById(r.id)?.profilePhoto} size={30} />
-                  <div style={{ minWidth: 0 }}>
-                    <p style={{ margin: 0, fontSize: 12.5, fontWeight: 700, color: '#1e293b' }}>{r.fullName}</p>
-                    <p style={{ margin: '1px 0 0', fontSize: 10.5, color: '#94a3b8' }}>{r.postFull || r.postShort || '—'}</p>
-                  </div>
-                </div>
-                <span style={{ fontSize: 10, fontWeight: 700, color: '#5b21b6', background: '#f5f3ff',
-                  border: '1px solid #ddd6fe', borderRadius: 20, padding: '2px 8px', flexShrink: 0 }}>
-                  {r.leaveTypeName || L('बिदामा', 'On Leave')}
-                </span>
-              </div>
-            ))}
-          </div>
-        </div>
-
-        <div className="adb-card" style={{ padding: '16px 18px', flex: '1 1 280px', minWidth: 280 }}>
-          <div className="adb-hbox">
-            <p className="adb-title">{L('कार्यालय भ्रमणमा', 'On Office Visit')}</p>
-            <button className="adb-btn" onClick={() => navigate('/office-visit/approval')}><StatIcon name="calendar" size={13} />{L('आज', 'Today')}</button>
-          </div>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 10, maxHeight: 320, overflowY: 'auto', paddingRight: 4 }}>
-            {onVisitToday.length === 0 ? <Empty msg={L('आज कोही कार्यालय भ्रमणमा छैन', 'No one on office visit today')} /> : onVisitToday.map(r => (
-              <div key={r.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-                gap: 10, background: '#fff', border: '1px solid #e2e8f0', borderRadius: 10, padding: '10px 12px',
-                boxShadow: '0 1px 2px rgba(0,0,0,.04)', flexWrap: 'wrap' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
-                  <Av name={r.fullName} photo={getEmployeeById(r.id)?.profilePhoto} size={30} />
-                  <div style={{ minWidth: 0 }}>
-                    <p style={{ margin: 0, fontSize: 12.5, fontWeight: 700, color: '#1e293b' }}>{r.fullName}</p>
-                    <p style={{ margin: '1px 0 0', fontSize: 10.5, color: '#94a3b8' }}>{r.postFull || r.postShort || '—'}</p>
-                  </div>
-                </div>
-                <span style={{ fontSize: 10, fontWeight: 700, color: '#0369a1', background: '#e0f2fe',
-                  border: '1px solid #bae6fd', borderRadius: 20, padding: '2px 8px', flexShrink: 0 }}>{L('कार्यालय भ्रमणमा', 'On Office Visit')}</span>
-              </div>
-            ))}
-          </div>
-        </div>
+      <div className="adb-people">
+        <PeoplePanel title={L('ढिलो आगमन र सूचनाहरू', 'Late Arrivals & Alerts')} tone="orange"
+          dateControl={datePicker}
+          emptyText={emptyFor(L('आज ढिलो आगमन छैन', 'No late arrivals today'), L('यो दिन ढिलो आगमन छैन', 'No late arrivals on this day'))}
+          people={lateArrivalsAll.map(r => asPerson(r, {
+            aside: <>{L('चेक-इन', 'Check-in')}: <b>{fmtTime(r.timeIn)}</b></>,
+            status: r.lateIn.replace('Late By', L('ढिलो', 'Late')),
+          }))} />
+        <PeoplePanel title={L('अनुपस्थित', 'Absent')} tone="red"
+          dateControl={datePicker}
+          emptyText={emptyFor(L('आज कोही अनुपस्थित छैन', 'No one absent today'), L('यो दिन कोही अनुपस्थित छैन', 'No one absent on this day'))}
+          people={absentR.map(r => asPerson(r, { status: L('अनुपस्थित', 'Absent') }))} />
+        <PeoplePanel title={L('बिदामा', 'On Leave')} tone="purple"
+          dateControl={datePicker}
+          emptyText={emptyFor(L('आज कोही बिदामा छैन', 'No one on leave today'), L('यो दिन कोही बिदामा छैन', 'No one on leave on this day'))}
+          people={onLeaveToday.map(r => asPerson(r, { status: r.leaveTypeName || L('बिदामा', 'On Leave') }))} />
+        <PeoplePanel title={L('कार्यालय भ्रमणमा', 'On Office Visit')} tone="teal"
+          dateControl={datePicker}
+          emptyText={emptyFor(L('आज कोही कार्यालय भ्रमणमा छैन', 'No one on office visit today'), L('यो दिन कोही कार्यालय भ्रमणमा छैन', 'No one on office visit on this day'))}
+          people={onVisitToday.map(r => asPerson(r, { status: L('कार्यालय भ्रमण', 'Office Visit') }))} />
       </div>
       )}
 
@@ -869,8 +824,8 @@ export default function Dashboard() {
             <MyMonthlyCalendar employeeId={currentUser.id}
               onViewFull={() => navigate('/attendance/roster-report')} />
 
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-              <div className="adb-card" style={{ flex: 1, padding: '16px 18px', display: 'flex', flexDirection: 'column', minHeight: 0 }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+              <div className="adb-card" style={{ flex: 1, padding: '10px 12px', display: 'flex', flexDirection: 'column', minHeight: 0 }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center',
                   paddingBottom: 10, marginBottom: 4, borderBottom: '1px solid #eef1f5' }}>
                   <p className="adb-title">{L('मेरो मासिक उपस्थिति सिंहावलोकन', 'My Monthly Attendance Overview')}</p>
@@ -917,37 +872,16 @@ export default function Dashboard() {
                 </div>
               </div>
 
-              <div className="adb-card" style={{ flex: 1, padding: '16px 18px', display: 'flex', flexDirection: 'column', minHeight: 0 }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center',
-                  paddingBottom: 10, marginBottom: 8, borderBottom: '1px solid #eef1f5' }}>
-                  <p className="adb-title">{L('यो महिनाका शीर्ष ३ प्रदर्शनकर्ता', 'Top 3 Performers This Month')}</p>
-                  <button className="adb-link" onClick={() => navigate('/attendance/reports/monthly')}>{L('थप हेर्नुहोस्', 'View More')}</button>
-                </div>
-                <div style={{ flex: 1, overflowY: 'auto', minHeight: 0 }}>
-                  {employeeTopPerformers.length === 0 ? <Empty msg={L('यो महिना अझै उपस्थिति डेटा छैन', 'No attendance data yet this month')} /> : (
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                      {employeeTopPerformers.map(tp => (
-                        <div key={tp.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10,
-                          background: '#fff7ed', border: '1px solid #fed7aa', borderRadius: 10, padding: '9px 12px' }}>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                            <span style={{ fontSize: 15 }}>🏅</span>
-                            <Av name={tp.fullName} photo={getEmployeeById(tp.id)?.profilePhoto} size={30} />
-                            <div>
-                              <p style={{ margin: 0, fontSize: 12.5, fontWeight: 700, color: '#1e293b' }}>{tp.fullName}</p>
-                              <p style={{ margin: 0, fontSize: 10.5, color: '#94a3b8' }}>{tp.position || '—'}</p>
-                            </div>
-                          </div>
-                          <span style={{ fontSize: 13, fontWeight: 800, color: '#ea580c' }}>{tp.attendanceRate}%</span>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              </div>
+              <PeoplePanel title={L('यो महिनाका शीर्ष ३ प्रदर्शनकर्ता', 'Top 3 Performers This Month')} tone="orange" style={{ flex: 1 }}
+                dateLabel={L('थप हेर्नुहोस्', 'View More')} onDateClick={() => navigate('/attendance/reports/monthly')}
+                emptyText={L('यो महिना अझै उपस्थिति डेटा छैन', 'No attendance data yet this month')}
+                people={employeeTopPerformers.map((tp, i) => asPerson(tp, {
+                  phone: undefined, rank: i + 1, note: tp.position || undefined, status: `${tp.attendanceRate}%`,
+                }))} />
             </div>
           </div>
           <div className="adb-grid3">
-            <div className="adb-card" style={{ padding: '16px 18px' }}>
+            <div className="adb-card" style={{ padding: '10px 12px' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center',
                 paddingBottom: 10, marginBottom: 12, borderBottom: '1px solid #eef1f5' }}>
                 <p className="adb-title">{L('यो महिनाको मेरो बिदा', 'My Leave this Month')}</p>
@@ -965,7 +899,7 @@ export default function Dashboard() {
               </div>
             </div>
 
-            <div className="adb-card" style={{ padding: '16px 18px' }}>
+            <div className="adb-card" style={{ padding: '10px 12px' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center',
                 paddingBottom: 10, marginBottom: 12, borderBottom: '1px solid #eef1f5' }}>
                 <p className="adb-title">{L('यो महिनाको मेरो कार्यालय भ्रमण', 'My Office Visit this Month')}</p>
@@ -995,7 +929,7 @@ export default function Dashboard() {
               </div>
             </div>
 
-            <div className="adb-card" style={{ padding: '16px 18px' }}>
+            <div className="adb-card" style={{ padding: '10px 12px' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center',
                 paddingBottom: 10, marginBottom: 12, borderBottom: '1px solid #eef1f5' }}>
                 <p className="adb-title">{L('मेरो ढिलो आगमन र चाँडो प्रस्थान सूचनाहरू', 'My Late Arrivals & Early Out Alerts')}</p>
@@ -1032,14 +966,14 @@ export default function Dashboard() {
       {!isEmployee && (
       <div className="adb-grid3">
         {!isEmployee && (
-        <div className="adb-card" style={{ padding: '16px 18px' }}>
+        <div className="adb-card" style={{ padding: '10px 12px' }}>
           <div className="adb-hbox">
             <p className="adb-title">{L('कर्मचारी स्थिति', 'Employee Status')}</p>
             <button className="adb-btn"><StatIcon name="calendar" size={13} />{L('यो हप्ता', 'This Week')}</button>
           </div>
               <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 8 }}>
                 <span style={{ fontSize: 12, color: '#64748b' }}>{L('कुल कर्मचारी', 'Total Employee')}</span>
-                <span style={{ fontSize: 18, fontWeight: 800, color: '#1e293b' }}>{activeEmployees.length}</span>
+                <span style={{ fontSize: 15, fontWeight: 800, color: '#1e293b' }}>{activeEmployees.length}</span>
               </div>
               {modeBreakdown.length > 0 && (
                 <div style={{ display: 'flex', height: 8, borderRadius: 4, overflow: 'hidden', marginBottom: 14 }}>
@@ -1053,7 +987,7 @@ export default function Dashboard() {
                       <span style={{ width: 7, height: 7, borderRadius: '50%', background: m.color, flexShrink: 0 }} />
                       {m.label} ({m.pct}%)
                     </span>
-                    <p style={{ margin: '3px 0 0', fontSize: 18, fontWeight: 800, color: '#1e293b' }}>{m.value}</p>
+                    <p style={{ margin: '3px 0 0', fontSize: 15, fontWeight: 800, color: '#1e293b' }}>{m.value}</p>
                   </div>
                 ))}
               </div>
@@ -1088,10 +1022,10 @@ export default function Dashboard() {
         )}
 
         {!isEmployee && (
-        <div className="adb-card" style={{ padding: '16px 18px' }}>
+        <div className="adb-card" style={{ padding: '10px 12px' }}>
           <div className="adb-hbox">
             <p className="adb-title">{L('उपस्थिति सिंहावलोकन', 'Attendance Overview')}</p>
-            <button className="adb-btn"><StatIcon name="calendar" size={13} />{L('आज', 'Today')}</button>
+            {datePicker}
           </div>
           <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', padding: '8px 4px' }}>
             <HalfDonut segments={attendanceOverview} size={200} thickness={26}
@@ -1107,7 +1041,7 @@ export default function Dashboard() {
                   <span style={{ fontSize: 11.5, color: '#64748b' }}>{L('कुल अनुपस्थित', 'Total Absenties')}</span>
                   <AvatarStack size={22} max={4} people={absentR.map(r => ({ id: r.id, name: r.fullName, photo: getEmployeeById(r.id)?.profilePhoto }))} />
                 </div>
-                <button className="adb-link" onClick={() => navigate('/attendance/reports/daily')}>{L('विवरण हेर्नुहोस्', 'View Details')}</button>
+                <button className="adb-link" onClick={openDaily()}>{L('विवरण हेर्नुहोस्', 'View Details')}</button>
               </div>
             )}
           </div>
@@ -1117,39 +1051,17 @@ export default function Dashboard() {
         {renderUpcomingHolidayCard()}
 
         {!isAdmin && (
-          <div className="adb-card">
-            <div className="adb-head" style={{ borderLeft: 'none' }}>
-              <p className="adb-title">{L('क्लक-इन/आउट', 'Clock-In/Out')}</p>
-              <button className="adb-btn"><StatIcon name="calendar" size={13} />{L('आज', 'Today')}</button>
-            </div>
-            <div style={{ padding: '10px 16px', display: 'flex', flexDirection: 'column', gap: 8 }}>
-              {clockedIn.length === 0 ? <Empty msg={L('आज अझै पन्च छैन', 'No punches yet today')} /> : clockedIn.map(r => (
-                <div key={r.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
-                    <Av name={r.fullName} photo={getEmployeeById(r.id)?.profilePhoto} size={32} />
-                    <div style={{ minWidth: 0 }}>
-                      <p style={{ margin: 0, fontSize: 12.5, fontWeight: 700, color: '#1e293b', overflow: 'hidden',
-                        textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{r.fullName}</p>
-                      <p style={{ margin: 0, fontSize: 10.5, color: '#94a3b8' }}>{r.postFull || r.postShort || '—'}</p>
-                    </div>
-                  </div>
-                  <span style={{ fontSize: 10.5, fontWeight: 700, color: '#fff', background: '#22c55e',
-                    borderRadius: 20, padding: '3px 10px', flexShrink: 0 }}>● {fmtTime(r.timeIn)}</span>
-                </div>
-              ))}
-            </div>
-            <button className="adb-btn" style={{ width: 'calc(100% - 32px)', justifyContent: 'center', margin: '4px 16px 16px' }}
-              onClick={() => navigate('/attendance/reports/daily')}>
-              {L('सबै उपस्थिति हेर्नुहोस्', 'View All Attendance')}
-            </button>
-          </div>
+          <PeoplePanel title={L('क्लक-इन/आउट', 'Clock-In/Out')} tone="green"
+            dateControl={datePicker}
+            emptyText={emptyFor(L('आज अझै पन्च छैन', 'No punches yet today'), L('यो दिन पन्च छैन', 'No punches on this day'))}
+            people={clockedIn.map(r => asPerson(r, { status: fmtTime(r.timeIn) }))} />
         )}
       </div>
       )}
 
       {/* Notice/Message + Pending Approvals + Birthday Alerts — same row, Birthdays kept narrow (~30%) at the end */}
-      <div style={{ display: 'flex', gap: 16, alignItems: 'stretch', flexWrap: 'wrap', marginBottom: 16 }}>
-        <div className="adb-card" style={{ padding: '16px 18px', flex: '1 1 0%', minWidth: 320 }}>
+      <div style={{ display: 'flex', gap: 10, alignItems: 'stretch', flexWrap: 'wrap', marginBottom: 10 }}>
+        <div className="adb-card" style={{ padding: '10px 12px', flex: '1 1 0%', minWidth: 320 }}>
           <div className="adb-hbox">
             <p className="adb-title">{isEmployee ? L('सूचना / मलाई सन्देश', 'Notice / Message to Me') : L('सूचना / सन्देश', 'Notice / Message')}</p>
             <button className="adb-btn" onClick={() => navigate('/staff/message')}>{L('सबै हेर्नुहोस्', 'View All')}</button>
@@ -1161,7 +1073,7 @@ export default function Dashboard() {
                 <Av name={m.sender_name} photo={m.sender_photo} size={34} />
                 <div style={{ minWidth: 0, flex: 1 }}>
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-                    <p style={{ margin: 0, fontSize: 13, fontWeight: 700, color: '#1e293b' }}>{m.subject || m.sender_name}</p>
+                    <p style={{ margin: 0, fontSize: 12.5, fontWeight: 700, color: '#1e293b' }}>{m.subject || m.sender_name}</p>
                     <span style={{ fontSize: 10.5, color: '#94a3b8', flexShrink: 0 }}>{fmtRelative(m.created_at)}</span>
                   </div>
                   <p style={{ margin: '2px 0 0', fontSize: 12, color: '#64748b', overflow: 'hidden', textOverflow: 'ellipsis',
@@ -1178,7 +1090,7 @@ export default function Dashboard() {
         {isEmployee && renderUpcomingHolidayCard({ flex: '1 1 0%', minWidth: 320 })}
 
         {canSeePendingApprovals && (
-        <div className="adb-card" style={{ padding: '16px 18px', flex: '1 1 0%', minWidth: 320 }}>
+        <div className="adb-card" style={{ padding: '10px 12px', flex: '1 1 0%', minWidth: 320 }}>
           <div className="adb-hbox">
             <p className="adb-title">{L('विचाराधीन स्वीकृतिहरू', 'Pending Approvals')}</p>
             <button className="adb-btn" onClick={() => navigate(APPROVAL_TAB_ROUTES[approvalTab])}>{L('सबै हेर्नुहोस्', 'View All')}</button>
@@ -1218,7 +1130,7 @@ export default function Dashboard() {
                   <div style={{ minWidth: 0 }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 5 }}>
                       <Av name={getEmployeeName(item.employeeId)} photo={getEmployeeById(item.employeeId)?.profilePhoto} size={26} />
-                      <span style={{ fontSize: 13, fontWeight: 700, color: '#1e293b' }}>{getEmployeeName(item.employeeId)}</span>
+                      <span style={{ fontSize: 12.5, fontWeight: 700, color: '#1e293b' }}>{getEmployeeName(item.employeeId)}</span>
                     </div>
                     <p style={{ margin: 0, fontSize: 11.5, color: '#64748b' }}>
                       📅 {fd(item.fromDate)}
@@ -1278,7 +1190,7 @@ export default function Dashboard() {
         )}
 
         {!isEmployee && (
-        <div className="adb-card" style={{ padding: '16px 18px', flex: '0 1 30%', minWidth: 300 }}>
+        <div className="adb-card" style={{ padding: '10px 12px', flex: '0 1 30%', minWidth: 300 }}>
           <div className="adb-hbox">
             <p className="adb-title">{L('जन्मदिनहरू', 'Birthdays')}</p>
             <button className="adb-btn" onClick={() => navigate('/users')}>{L('सबै हेर्नुहोस्', 'View All')}</button>
@@ -1286,7 +1198,7 @@ export default function Dashboard() {
           <div style={{ maxHeight: 320, overflowY: 'auto', paddingRight: 4 }}>
             {birthdayGroups.length === 0 ? <Empty msg={L('आगामी ३० दिनमा जन्मदिन छैन', 'No birthdays in the next 30 days')} /> : birthdayGroups.map(([groupLabel, people]) => (
               <div key={groupLabel}>
-                <p style={{ margin: '12px 0 8px', fontSize: 14, fontWeight: 800, color: '#1e293b' }}>
+                <p style={{ margin: '6px 0', fontSize: 12.5, fontWeight: 700, color: '#1e293b' }}>
                   {groupLabel === 'Today' ? L('आज', 'Today') : groupLabel === 'Tomorrow' ? L('भोलि', 'Tomorrow') : groupLabel}
                 </p>
                 {people.map(e => (
@@ -1296,7 +1208,7 @@ export default function Dashboard() {
                     border: groupLabel === 'Today' ? '2px dashed rgba(255,255,255,.55)' : 'none' }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
                       <Av name={e.fullName} photo={e.profilePhoto} size={34} />
-                      <p style={{ margin: 0, fontSize: 13.5, fontWeight: 700, color: groupLabel === 'Today' ? '#fff' : '#1e293b',
+                      <p style={{ margin: 0, fontSize: 12.5, fontWeight: 700, color: groupLabel === 'Today' ? '#fff' : '#1e293b',
                         whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                         {e.fullName}
                         {e.position && (

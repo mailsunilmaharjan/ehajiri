@@ -230,7 +230,8 @@ const DailyAttendanceReport = () => {
   /* employees can only view their own record */
   const myEmpId = isEmployee ? String(currentUser?.id || '') : '';
 
-  const [date,        setDate]        = useState(todayISO);
+  // ?date=YYYY-MM-DD opens the report on that day (used by the Dashboard)
+  const [date,        setDate]        = useState(() => (/^\d{4}-\d{2}-\d{2}$/.test(searchParams.get('date') || '') ? searchParams.get('date') : todayISO()));
   const [data,        setData]        = useState(null);
   const [loading,     setLoading]     = useState(false);
   const [error,       setError]       = useState(null);

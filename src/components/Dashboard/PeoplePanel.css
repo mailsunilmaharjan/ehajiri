@@ -1,0 +1,52 @@
+/* Look of PeoplePanel. The --pp* colours are set per panel by the component. */
+.pp-card { background:#fff; border:1px solid #e2e8f0; border-radius:12px; box-shadow:0 1px 4px rgba(0,0,0,.05); padding:10px 12px; min-width:0; display:flex; flex-direction:column; }
+
+.pp-head { display:flex; align-items:center; gap:10px; margin-bottom:6px; padding:4px 8px 4px 10px;
+  border:1px solid #e2e8f0; border-left:4px solid var(--pp); border-radius:6px;
+  background:linear-gradient(90deg, var(--pp-soft), #fff 70%); }
+.pp-title { margin:0; flex:1; min-width:0; font-size:13px; font-weight:700; color:#111827; line-height:1.3; }
+.pp-count { background:var(--pp); color:#fff; font-size:11px; font-weight:700; line-height:1; padding:4px 9px; border-radius:20px; }
+.pp-date { display:inline-flex; align-items:center; gap:6px; margin:0; font-family:inherit; font-size:11.5px; font-weight:600; color:#1f2937;
+  background:#fff; border:1px solid #d1d5db; border-radius:7px; padding:4px 9px; white-space:nowrap; }
+button.pp-date { cursor:pointer; }
+button.pp-date:hover { background:#f8fafc; }
+
+.pp-list { list-style:none; margin:0; padding:0 4px 2px 0; display:flex; flex-direction:column; gap:6px; max-height:272px; overflow-y:auto; }
+.pp-list.pp-columns { display:grid; grid-template-columns:repeat(auto-fill, minmax(min(340px, 100%), 1fr)); align-content:start; }
+
+.pp-row { position:relative; display:flex; align-items:center; gap:10px; flex-shrink:0; margin:0; padding:5px 10px 5px 13px;
+  background:#fff; border:1px solid #eef1f5; border-radius:9px; box-shadow:0 1px 3px rgba(15,23,42,.05); }
+.pp-row::before { content:''; position:absolute; left:0; top:8px; bottom:8px; width:3px; border-radius:0 4px 4px 0; background:var(--pp); }
+
+.pp-face { position:relative; width:34px; height:34px; flex-shrink:0; border-radius:50%; border:2px solid var(--pp-ring);
+  display:flex; align-items:center; justify-content:center; font-size:12px; font-weight:700; }
+.pp-face img { width:100%; height:100%; border-radius:50%; object-fit:cover; display:block; padding:1px; box-sizing:border-box; }
+.pp-rank { position:absolute; right:-4px; bottom:-3px; min-width:15px; height:15px; padding:0 3px; box-sizing:border-box; border-radius:20px;
+  background:var(--pp); color:#fff; border:1px solid #fff; font-size:9px; font-weight:800; display:flex; align-items:center; justify-content:center; }
+
+.pp-who { flex:1; min-width:0; }
+.pp-name { font-size:12.5px; font-weight:400; color:#111827; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.pp-meta { display:flex; align-items:center; flex-wrap:wrap; column-gap:6px; margin-top:1px; font-size:11px; color:#6b7280; }
+.pp-item { display:inline-flex; align-items:center; gap:5px; min-width:0; }
+.pp-item svg { color:var(--pp); flex-shrink:0; }
+.pp-sep { color:#cbd5e1; }
+.pp-note { margin-top:0; font-size:10.5px; color:#94a3b8; }
+
+.pp-end { display:flex; align-items:center; justify-content:flex-end; gap:10px; flex-shrink:0; max-width:55%; }
+.pp-aside { font-size:11px; color:#64748b; white-space:nowrap; }
+.pp-aside b { font-weight:700; color:#1f2937; }
+
+.pp-pill { display:inline-flex; align-items:center; gap:6px; font-size:10.5px; font-weight:700; line-height:1.3;
+  color:var(--pp-ink); background:var(--pp-soft); border-radius:20px; padding:3px 9px; }
+.pp-pill::before { content:''; width:5px; height:5px; flex-shrink:0; border-radius:50%; background:var(--pp-ink); }
+
+.pp-empty { padding:18px 12px; text-align:center; font-size:11.5px; color:#94a3b8; }
+
+@media(max-width:480px) {
+  .pp-card { padding:12px; }
+  .pp-row { gap:10px; padding:9px 10px 9px 13px; }
+  .pp-pill { padding:3px 7px; font-size:10px; }
+  .pp-end { flex-direction:column; align-items:flex-end; gap:3px; }
+  .pp-aside { font-size:10px; }
+}
+@media print { .pp-list { max-height:none; overflow:visible; } .pp-row { break-inside:avoid; } }

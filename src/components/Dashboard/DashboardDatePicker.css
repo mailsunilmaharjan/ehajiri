@@ -1,0 +1,47 @@
+/* Dashboard date button and its calendar popup. */
+.ddp-btn { display:inline-flex; align-items:center; gap:6px; margin:0; font-family:inherit; font-size:11.5px; font-weight:600; color:#1f2937;
+  background:#fff; border:1px solid #d1d5db; border-radius:7px; padding:4px 9px; cursor:pointer; white-space:nowrap; }
+.ddp-btn:hover { background:#f8fafc; border-color:#f97316; }
+.ddp-btn-past { background:#fff7ed; border-color:#fdba74; color:#c2410c; }
+
+.ddp { position:fixed; z-index:999999; box-sizing:border-box; max-width:calc(100vw - 16px); overflow:hidden;
+  background:#fff; border:1px solid #e2e8f0; border-radius:14px; box-shadow:0 18px 44px rgba(15,23,42,.2), 0 2px 8px rgba(15,23,42,.08); }
+.ddp-top { padding:10px 14px 11px; color:#fff; background:linear-gradient(135deg,#0f3d57,#1a56db); }
+.ddp-weekday { font-size:11px; font-weight:700; letter-spacing:.8px; text-transform:uppercase; opacity:.75; }
+.ddp-main { font-size:20px; font-weight:800; line-height:1.3; }
+.ddp-other { font-size:12px; opacity:.8; }
+
+.ddp-nav { display:flex; align-items:center; gap:6px; padding:8px 10px 4px; }
+.ddp-nav select { flex:1; min-width:0; border:1px solid #e2e8f0; border-radius:8px; background:#f8fafc; color:#0f172a;
+  font-family:inherit; font-size:13px; font-weight:700; padding:5px 6px; cursor:pointer; }
+.ddp-arrow { flex:none; width:30px; height:30px; border:1px solid #e2e8f0; border-radius:8px; background:#fff; color:#334155;
+  font-size:18px; line-height:1; cursor:pointer; padding:0 0 2px; }
+.ddp-arrow:hover:not(:disabled) { background:#eff6ff; border-color:#93c5fd; color:#1a56db; }
+.ddp-arrow:disabled { opacity:.35; cursor:not-allowed; }
+
+.ddp-grid { display:grid; grid-template-columns:repeat(7, minmax(0, 1fr)); gap:2px; padding:0 10px; }
+.ddp-week { padding-top:4px; padding-bottom:4px; }
+.ddp-week span { text-align:center; font-size:11px; font-weight:700; color:#64748b; }
+.ddp-week span.ddp-off { color:#dc2626; }
+
+.ddp-day { position:relative; height:36px; margin:0; padding:0; border:1px solid transparent; border-radius:9px; background:transparent;
+  color:#1e293b; font-family:inherit; cursor:pointer; display:flex; align-items:center; justify-content:center; }
+.ddp-day b { font-size:13.5px; font-weight:600; line-height:1; }
+.ddp-day small { position:absolute; right:3px; bottom:1px; font-size:8.5px; line-height:1.2; color:#94a3b8; }
+.ddp-day:hover:not(:disabled) { background:#eff6ff; border-color:#bfdbfe; }
+.ddp-day.ddp-off { color:#dc2626; }
+.ddp-day.ddp-holiday { background:#fef2f2; color:#b91c1c; }
+.ddp-day.ddp-holiday::before, .ddp-dot { content:''; width:5px; height:5px; border-radius:50%; background:#dc2626; }
+.ddp-day.ddp-holiday::before { position:absolute; left:4px; top:4px; }
+.ddp-day.ddp-today { border-color:#f97316; box-shadow:inset 0 0 0 1px #f97316; }
+.ddp-day.ddp-selected, .ddp-day.ddp-selected:hover { background:#1a56db; border-color:#1a56db; color:#fff; box-shadow:0 3px 8px rgba(26,86,219,.35); }
+.ddp-day.ddp-selected small { color:#dbeafe; }
+.ddp-day.ddp-selected.ddp-holiday::before { background:#fff; }
+.ddp-day:disabled { color:#cbd5e1; cursor:not-allowed; background:transparent; }
+.ddp-day:disabled small { color:#e2e8f0; }
+
+.ddp-foot { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-top:6px; padding:7px 12px; border-top:1px solid #f1f5f9; }
+.ddp-key { display:inline-flex; align-items:center; gap:6px; font-size:11px; color:#64748b; }
+.ddp-dot { display:inline-block; }
+.ddp-go { border:0; border-radius:8px; background:#f97316; color:#fff; font-family:inherit; font-size:12px; font-weight:700; padding:6px 16px; cursor:pointer; }
+.ddp-go:hover { background:#ea580c; }

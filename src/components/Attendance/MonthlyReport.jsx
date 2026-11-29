@@ -10,74 +10,13 @@ import { adToBS, bsToAD, BS_MONTHS_NP, BS_MONTHS_EN, toNepaliDigits, getNepalNow
 import LoadingIndicator from '../Common/LoadingIndicator.jsx';
 import ReportDateRange, { useReportDateRange } from '../Common/ReportDateRange.jsx';
 import ReportIcon from './ReportIcon.jsx';
+import PeoplePanel, { toPerson } from '../Dashboard/PeoplePanel.jsx';
 import { reportBsYears, reportAdYears } from '../../utils/dateUtils.js';
 
 const MONTHS_EN = ['January','February','March','April','May','June',
                    'July','August','September','October','November','December'];
 const MONTHS_NP = ['बैशाख','जेठ','असार','श्रावण','भाद्र','आश्विन',
                    'कार्तिक','मंसिर','पुष','माघ','फागुन','चैत्र'];
-
-/* ── Tiny atoms ──────────────────────────────────────────────── */
-const Avatar = ({ name, size=36 }) => {
-  const colors = ['#1a56db','#059669','#7c3aed','#dc2626','#d97706','#0369a1'];
-  const color  = colors[(name||'?').charCodeAt(0) % colors.length];
-  return (
-    <div style={{ width:size,height:size,borderRadius:'50%',background:color,
-      color:'white',fontWeight:700,fontSize:size*0.38,display:'flex',
-      alignItems:'center',justifyContent:'center',flexShrink:0 }}>
-      {(name||'?')[0].toUpperCase()}
-    </div>
-  );
-};
-
-const ScoreBadge = ({ value, suffix='%', good=true, size='md' }) => {
-  const bg = good
-    ? value>=90?'#d1fae5':value>=75?'#fef3c7':'#fee2e2'
-    : value<=2?'#d1fae5':value<=5?'#fef3c7':'#fee2e2';
-  const color = good
-    ? value>=90?'#065f46':value>=75?'#92400e':'#991b1b'
-    : value<=2?'#065f46':value<=5?'#92400e':'#991b1b';
-  return (
-    <span style={{ background:bg,color,borderRadius:8,padding:size==='sm'?'2px 8px':'4px 12px',
-      fontSize:size==='sm'?12:14,fontWeight:800 }}>
-      {value}{suffix}
-    </span>
-  );
-};
-
-const RankCard = ({ icon, title, color, bg, border, items, valueKey, valueSuffix='', valueGood=true, emptyMsg }) => (
-  <div style={{ background:'white',borderRadius:12,border:`1px solid ${border}`,
-    overflow:'hidden',boxShadow:'0 1px 6px rgba(0,0,0,.06)' }}>
-    <div style={{ background:bg,borderBottom:`1px solid ${border}`,
-      padding:'12px 16px',display:'flex',alignItems:'center',gap:8 }}>
-      <span style={{ fontSize:22 }}>{icon}</span>
-      <span style={{ fontWeight:700,fontSize:14,color }}>{title}</span>
-    </div>
-    {items.length===0 ? (
-      <div style={{ padding:'20px',textAlign:'center',color:'#9ca3af',fontSize:13 }}>{emptyMsg||'No data'}</div>
-    ) : (
-      <div>
-        {items.map((item,i)=>(
-          <div key={item.id} style={{ display:'flex',alignItems:'center',gap:10,
-            padding:'10px 14px',borderBottom:i<items.length-1?'1px solid #f3f4f6':'none',
-            background:i===0?`${bg}44`:'white' }}>
-            <div style={{ width:22,height:22,borderRadius:'50%',
-              background:i===0?color:'#f3f4f6',color:i===0?'white':'#9ca3af',
-              fontWeight:800,fontSize:11,display:'flex',alignItems:'center',
-              justifyContent:'center',flexShrink:0 }}>{i+1}</div>
-            <Avatar name={item.fullName} size={30} />
-            <div style={{ flex:1,minWidth:0 }}>
-              <div style={{ fontWeight:600,fontSize:13,color:'#1f2937',
-                overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap' }}>{item.fullName}</div>
-              <div style={{ fontSize:11,color:'#9ca3af' }}>{item.department}</div>
-            </div>
-            <ScoreBadge value={item[valueKey]} suffix={valueSuffix} good={valueGood} size="sm" />
-          </div>
-        ))}
-      </div>
-    )}
-  </div>
-);
 
 const InsightCard = ({ icon, text, type }) => {
   const styles = {
@@ -114,6 +53,18 @@ const SUB_REPORTS = (L) => [
   { icon:'zap',         label:L('ओभरटाइम रिपोर्ट','Over Time Report'),         path:'/attendance/reports/monthly/overtime' },
 ];
 
+// Query string that opens a monthly sub-report on the month picked here.
+const subReportQuery = (year, month, useNP) => {
+  let adYear = year, adMonth = month;
+  if (useNP) {
+    const adDate = bsToAD(year, month, 15);
+    if (adDate) { adYear = adDate.getFullYear(); adMonth = adDate.getMonth() + 1; }
+  }
+  // Default half based on today's date
+  const half = getNepalNow().getDate() <= 15 ? 1 : 2;
+  return `?year=${adYear}&month=${adMonth}&half=${half}`;
+};
+
 const ViewReportsBtn = ({ year, month, useNP }) => {
   const { language } = useLanguage();
   const L = (np, en) => language === 'np' ? np : en;
@@ -129,15 +80,7 @@ const ViewReportsBtn = ({ year, month, useNP }) => {
   }, []);
 
   const go = (path) => {
-    let adYear = year, adMonth = month;
-    if (useNP) {
-      const adDate = bsToAD(year, month, 15);
-      if (adDate) { adYear = adDate.getFullYear(); adMonth = adDate.getMonth() + 1; }
-    }
-    // Default half based on today's date
-    const todayDay = getNepalNow().getDate();
-    const half = todayDay <= 15 ? 1 : 2;
-    navigate(`${path}?year=${adYear}&month=${adMonth}&half=${half}`);
+    navigate(`${path}${subReportQuery(year, month, useNP)}`);
     setOpen(false);
   };
 
@@ -194,7 +137,8 @@ const MonthlyReport = () => {
   const { language } = useLanguage();
   const { settings } = useSettings();
   const { currentUser, isEmployee } = useAuth();
-  const { rosterVersion } = useData();
+  const { rosterVersion, getEmployeeById } = useData();
+  const navigate = useNavigate();
   const L = (np,en) => language==='np' ? np : en;
 
   const now     = getNepalNow();
@@ -245,6 +189,13 @@ const MonthlyReport = () => {
   const sum    = data?.summary;
   const rank   = data?.rankings;
   const ins    = data?.insights || [];
+
+  const rankPanel = ({ title, tone, list, status, report, emptyText }) => (
+    <PeoplePanel title={title} tone={tone} emptyText={emptyText}
+      dateLabel={dr.active ? L('छानिएको अवधि', 'Selected range') : periodLabel}
+      onDateClick={dr.active ? undefined : () => navigate(`/attendance/reports/monthly/${report}${subReportQuery(year, month, useNP)}`)}
+      people={(list || []).map((s, i) => toPerson(s, getEmployeeById(s.id), { rank: i + 1, status: status(s) }))} />
+  );
 
   return (
     <div className="page-container">
@@ -356,50 +307,25 @@ const MonthlyReport = () => {
           </div>
 
           {/* ── Rankings Grid ── */}
-          <div style={{ display:'grid',gridTemplateColumns:'repeat(auto-fill,minmax(280px,1fr))',gap:14 }}>
-            <RankCard icon="⭐" title={L('सबैभन्दा पाबन्द','Most Punctual')}
-              color="#065f46" bg="#f0fdf4" border="#bbf7d0"
-              items={rank.topPunctual} valueKey="punctualityScore" valueSuffix="%" valueGood={true} />
-            <RankCard icon="⏰" title={L('सबैभन्दा ढिला','Most Late-In')}
-              color="#dc2626" bg="#fff1f2" border="#fecdd3"
-              items={rank.mostLate} valueKey="lateCount" valueSuffix=" days" valueGood={false}
-              emptyMsg="No late arrivals — great!" />
-            <RankCard icon="🏃" title={L('सबैभन्दा चाँडो जाने','Most Early-Out')}
-              color="#d97706" bg="#fffbeb" border="#fde68a"
-              items={rank.mostEarlyOut} valueKey="earlyCount" valueSuffix=" days" valueGood={false}
-              emptyMsg="No early departures — great!" />
-            <RankCard icon="📅" title={L('सबैभन्दा अनुपस्थित','Most Absent')}
-              color="#991b1b" bg="#fff5f5" border="#fca5a5"
-              items={rank.mostAbsent} valueKey="absentDays" valueSuffix=" days" valueGood={false}
-              emptyMsg="No absences — perfect!" />
-            <RankCard icon="🎯" title={L('सबैभन्दा उपस्थित','Highest Attendance')}
-              color="#7c3aed" bg="#faf5ff" border="#ddd6fe"
-              items={rank.mostPresent} valueKey="presentDays" valueSuffix=" days" valueGood={true}
-              emptyMsg="No attendance data" />
+          <div style={{ display:'grid',gridTemplateColumns:'repeat(auto-fill,minmax(min(400px,100%),1fr))',gap:14 }}>
+            {rankPanel({ title: L('सबैभन्दा पाबन्द','Most Punctual'), tone: 'green', list: rank.topPunctual,
+              status: s => `${s.punctualityScore}%`, report: 'summary', emptyText: 'No data' })}
+            {rankPanel({ title: L('सबैभन्दा ढिला','Most Late-In'), tone: 'orange', list: rank.mostLate,
+              status: s => `${s.lateCount} days`, report: 'late-early', emptyText: 'No late arrivals — great!' })}
+            {rankPanel({ title: L('सबैभन्दा चाँडो जाने','Most Early-Out'), tone: 'amber', list: rank.mostEarlyOut,
+              status: s => `${s.earlyCount} days`, report: 'late-early', emptyText: 'No early departures — great!' })}
+            {rankPanel({ title: L('सबैभन्दा अनुपस्थित','Most Absent'), tone: 'red', list: rank.mostAbsent,
+              status: s => `${s.absentDays} days`, report: 'absent', emptyText: 'No absences — perfect!' })}
+            {rankPanel({ title: L('सबैभन्दा उपस्थित','Highest Attendance'), tone: 'purple', list: rank.mostPresent,
+              status: s => `${s.presentDays} days`, report: 'present-absent', emptyText: 'No attendance data' })}
           </div>
 
           {/* ── Late breakdown ── */}
           {rank.mostLate.length > 0 && (
-            <div style={{ marginTop:16,background:'#fff7ed',border:'1px solid #fed7aa',
-              borderRadius:10,padding:'14px 18px' }}>
-              <div style={{ fontWeight:700,fontSize:13,color:'#c2410c',marginBottom:8 }}>
-                ⏱️ {L('ढिला आउने विवरण','Late Arrival Breakdown')}
-              </div>
-              <div style={{ display:'flex',gap:14,flexWrap:'wrap' }}>
-                {rank.mostLate.map(s=>(
-                  <div key={s.id} style={{ display:'flex',alignItems:'center',gap:8,
-                    background:'white',borderRadius:8,padding:'7px 12px',border:'1px solid #fde68a' }}>
-                    <Avatar name={s.fullName} size={28} />
-                    <div>
-                      <div style={{ fontWeight:600,fontSize:12,color:'#1f2937' }}>{s.fullName}</div>
-                      <div style={{ fontSize:11,color:'#9ca3af' }}>
-                        {s.lateCount} {L('पटक','times')} · avg {s.avgLateFormatted}
-                      </div>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
+            <PeoplePanel title={L('ढिला आउने विवरण','Late Arrival Breakdown')} tone="orange" columns style={{ marginTop: 16 }}
+              people={rank.mostLate.map(s => toPerson(s, getEmployeeById(s.id), {
+                note: `avg ${s.avgLateFormatted}`, status: `${s.lateCount} ${L('पटक','times')}`,
+              }))} />
           )}
         </>
       )}

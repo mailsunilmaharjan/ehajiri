@@ -771,7 +771,7 @@ const StaffMessage = () => {
   }, [folder]);
 
   return (
-    <div className="page-container" style={{ display: 'flex', flexDirection: 'column', height: 'calc(100vh - 60px)', boxSizing: 'border-box' }}>
+    <div className="page-container" style={{ display: 'flex', flexDirection: 'column', height: 'calc(100vh - 50px)', boxSizing: 'border-box' }}>
       {/* ── Header ── */}
       <div className="page-header" style={{ flexShrink: 0 }}>
         <div>

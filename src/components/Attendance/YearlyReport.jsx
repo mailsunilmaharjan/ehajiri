@@ -5,6 +5,8 @@ import { useData }     from '../../context/DataContext.jsx';
 import api             from '../../api/client.js';
 import useDateFormat   from '../../hooks/useDateFormat.js';
 import ViewYearlyBtn   from './ViewYearlyBtn.jsx';
+import PeoplePanel, { toPerson } from '../Dashboard/PeoplePanel.jsx';
+import { useNavigate } from 'react-router-dom';
 import { adToBS, toNepaliDigits, getNepalNow, getNepalTodayISO, getCurrentFiscalYear } from '../../utils/dateUtils.js';
 import LoadingIndicator from '../Common/LoadingIndicator.jsx';
 import { reportBsYears, reportAdYears } from '../../utils/dateUtils.js';
@@ -16,61 +18,6 @@ const minsToHHMM = (m) => {
   const h = Math.floor(Math.abs(m) / 60), min = Math.abs(m) % 60;
   return `${String(h).padStart(2,'0')}:${String(min).padStart(2,'0')}`;
 };
-
-/* ── Medal colours ── */
-const MEDAL = ['🥇','🥈','🥉','4️⃣','5️⃣'];
-
-/* ── Rank row inside a card ── */
-const RankRow = ({ rank, name, dept, value, valueLabel, sub, color, bg }) => (
-  <div style={{ display:'flex', alignItems:'center', gap:10, padding:'7px 0',
-    borderBottom:'1px solid #f3f4f6' }}>
-    <span style={{ fontSize:16, width:22, textAlign:'center', flexShrink:0 }}>{MEDAL[rank]}</span>
-    <div style={{ flex:1, minWidth:0 }}>
-      <div style={{ fontWeight:700, fontSize:13, color:'#111827',
-        overflow:'hidden', textOverflow:'ellipsis', whiteSpace:'nowrap' }}>{name}</div>
-      {dept && <div style={{ fontSize:11, color:'#9ca3af' }}>{dept}</div>}
-      {sub  && <div style={{ fontSize:11, color:'#6b7280' }}>{sub}</div>}
-    </div>
-    <div style={{ background:bg, color, borderRadius:8, padding:'3px 10px',
-      fontSize:12, fontWeight:800, flexShrink:0, border:`1px solid ${color}33` }}>
-      {value}<span style={{ fontSize:10, fontWeight:600, marginLeft:2 }}>{valueLabel}</span>
-    </div>
-  </div>
-);
-
-/* ── Analytics card with ranked list ── */
-const AnalyticsCard = ({ icon, title, color, bg, border, items, emptyMsg, valueKey, valueSuffix='', subFn, rank0badge }) => (
-  <div style={{ background:'#fff', border:`1px solid ${border||'#e5e7eb'}`, borderRadius:12,
-    overflow:'hidden', boxShadow:'0 1px 4px rgba(0,0,0,.06)', display:'flex', flexDirection:'column' }}>
-    <div style={{ background:bg, borderBottom:`1px solid ${border||'#e5e7eb'}`,
-      padding:'12px 16px', display:'flex', alignItems:'center', gap:8 }}>
-      <span style={{ fontSize:20 }}>{icon}</span>
-      <span style={{ fontWeight:700, fontSize:13, color }}>{title}</span>
-      {rank0badge && items[0] && (
-        <span style={{ marginLeft:'auto', background:color+'22', color, borderRadius:6,
-          padding:'1px 8px', fontSize:11, fontWeight:700, maxWidth:130,
-          overflow:'hidden', textOverflow:'ellipsis', whiteSpace:'nowrap' }}>
-          {items[0].fullName}
-        </span>
-      )}
-    </div>
-    <div style={{ padding:'8px 14px', flex:1 }}>
-      {items.length === 0
-        ? <div style={{ color:'#9ca3af', fontSize:12, padding:'16px 0', textAlign:'center' }}>{emptyMsg}</div>
-        : items.slice(0,5).map((s, i) => (
-            <RankRow key={s.id||i} rank={i}
-              name={s.fullName} dept={s.department}
-              value={typeof s[valueKey] === 'number' && valueKey.includes('Mins')
-                ? minsToHHMM(s[valueKey]) : s[valueKey]}
-              valueSuffix={valueSuffix}
-              valueLabel={valueSuffix}
-              sub={subFn ? subFn(s) : null}
-              color={color} bg={bg} />
-          ))
-      }
-    </div>
-  </div>
-);
 
 /* ── Compact stat chip ── */
 const Chip = ({ label, value, color, bg }) => (
@@ -116,7 +63,8 @@ const YearlyReport = () => {
   const { settings } = useSettings();
   const L  = (np, en) => language === 'np' ? np : en;
   const fd = useDateFormat();
-  const { rosterVersion } = useData();
+  const { rosterVersion, getEmployeeById } = useData();
+  const navigate = useNavigate();
 
   const now    = getNepalNow();
   const useNP  = settings.defaultCalendar === 'np';
@@ -149,6 +97,14 @@ const YearlyReport = () => {
   const trend = data?.monthlyTrend || [];
 
   const yearLabel = useNP ? `${fmt(year)} BS` : String(year);
+
+  const joined = (p) => p.joinDate > `${data?.year || year}-01-01` ? ` · joined ${p.joinDate}` : '';
+  const rankPanel = ({ title, tone, list, status, note, report, emptyText, limit = 5 }) => (
+    <PeoplePanel title={title} tone={tone} emptyText={emptyText} count={limit ? undefined : (list || []).length}
+      dateLabel={yearLabel} onDateClick={() => navigate(`/attendance/reports/yearly/${report}?year=${year}`)}
+      people={(limit ? (list || []).slice(0, limit) : (list || [])).map((p, i) =>
+        toPerson(p, getEmployeeById(p.id), { rank: i + 1, status: status(p), note: note?.(p) }))} />
+  );
 
   return (
     <div className="page-container">
@@ -205,96 +161,29 @@ const YearlyReport = () => {
             <Chip label={L('उपस्थित हुनुपर्ने दिन','Total Need to be Present Days')} value={fmt(s.totalWorkingDays||0)} color="#065f46" bg="#d1fae5" />
           </div>
 
-          {/* ── 6 ranking cards ── */}
-          <div style={{ display:'grid', gridTemplateColumns:'repeat(auto-fill,minmax(300px,1fr))',
+          {/* ── Ranking cards ── */}
+          <div style={{ display:'grid', gridTemplateColumns:'repeat(auto-fill,minmax(min(400px,100%),1fr))',
             gap:14, marginBottom:20 }}>
-
-            {/* 1 Most Punctual */}
-            <AnalyticsCard
-              icon="🏆" title={L('सबैभन्दा समयनिष्ठ','Most Punctual Staff')}
-              color="#065f46" bg="#f0fdf4" border="#86efac"
-              items={r.mostPunctual||[]} emptyMsg="No punctuality data"
-              valueKey="punctualScore" valueSuffix="%"
-              subFn={s => `${s.presentDays}P · ${s.lateCount}L · ${s.totalWorkingDays}wd${s.joinDate > `${data?.year || year}-01-01` ? ` · joined ${s.joinDate}` : ''}`} />
-
-            {/* 2 Most Unpunctual */}
-            <AnalyticsCard
-              icon="📉" title={L('कम हाजिरी दर','Most Unpunctual Staff')}
-              color="#991b1b" bg="#fff5f5" border="#fca5a5"
-              items={r.leastPunctual||[]} emptyMsg="No data"
-              valueKey="attRate" valueSuffix="%"
-              subFn={s => `${s.absentDays}A · ${s.lateCount}L · ${s.totalWorkingDays}wd${s.joinDate > `${data?.year || year}-01-01` ? ` · joined ${s.joinDate}` : ''}`} />
-
-            {/* 3 Most Late Arrivals */}
-            <AnalyticsCard
-              icon="⏰" title={L('सबैभन्दा बढी ढिला','Most Late Arrivals')}
-              color="#92400e" bg="#fffbeb" border="#fde68a"
-              items={r.mostLate||[]} emptyMsg="No late arrivals this year 🎉"
-              valueKey="lateCount" valueSuffix=" times"
-              subFn={s => `Avg late: ${s.avgLateMins>0?minsToHHMM(s.avgLateMins):'—'}${s.joinDate > `${data?.year || year}-01-01` ? ` · joined ${s.joinDate}` : ''}`} />
-
-            {/* 4 Most Early Out */}
-            <AnalyticsCard
-              icon="🚪" title={L('सबैभन्दा बढी अगाडि बाहिर','Most Early Departures')}
-              color="#7c3aed" bg="#faf5ff" border="#c4b5fd"
-              items={r.mostEarlyOut||[]} emptyMsg="No early departures this year"
-              valueKey="earlyCount" valueSuffix=" times"
-              subFn={s => `Avg early out: ${s.avgEarlyMins>0?minsToHHMM(s.avgEarlyMins):'—'}${s.joinDate > `${data?.year || year}-01-01` ? ` · joined ${s.joinDate}` : ''}`} />
-
-            {/* 5 Most Leave Taking */}
-            <AnalyticsCard
-              icon="📅" title={L('सबैभन्दा बढी बिदा','Most Leave Taking')}
-              color="#5b21b6" bg="#f5f3ff" border="#ddd6fe"
-              items={r.mostLeave||[]} emptyMsg="No leave taken this year"
-              valueKey="leaveDays" valueSuffix=" days"
-              subFn={s => `${s.presentDays}P · ${s.totalWorkingDays}wd${s.joinDate > `${data?.year || year}-01-01` ? ` · joined ${s.joinDate}` : ''}`} />
-
-            {/* 6 Most Absences */}
-            <AnalyticsCard
-              icon="❌" title={L('सबैभन्दा बढी अनुपस्थित','Most Absences')}
-              color="#dc2626" bg="#fef2f2" border="#fca5a5"
-              items={r.mostAbsent||[]} emptyMsg="No absences this year 🎉"
-              valueKey="absentDays" valueSuffix=" days"
-              subFn={s => `Att: ${s.attRate}% · ${s.totalWorkingDays}wd${s.joinDate > `${data?.year || year}-01-01` ? ` · joined ${s.joinDate}` : ''}`} />
-
-
-            {/* 8 Perfect Attendance */}
-            <div style={{ background:'#fff', border:'1px solid #86efac', borderRadius:12,
-              overflow:'hidden', boxShadow:'0 1px 4px rgba(0,0,0,.06)' }}>
-              <div style={{ background:'#f0fdf4', borderBottom:'1px solid #86efac',
-                padding:'12px 16px', display:'flex', alignItems:'center', gap:8 }}>
-                <span style={{ fontSize:20 }}>🌟</span>
-                <span style={{ fontWeight:700, fontSize:13, color:'#065f46' }}>
-                  {L('परफेक्ट हाजिरी','Perfect Attendance')}
-                </span>
-                <span style={{ marginLeft:'auto', background:'#065f4622', color:'#065f46',
-                  borderRadius:6, padding:'1px 8px', fontSize:11, fontWeight:700 }}>
-                  {(r.perfectAtt||[]).length} {L('कर्मचारी','staff')}
-                </span>
-              </div>
-              <div style={{ padding:'8px 14px' }}>
-                {(r.perfectAtt||[]).length === 0
-                  ? <div style={{ color:'#9ca3af', fontSize:12, padding:'16px 0', textAlign:'center' }}>
-                      No staff with perfect attendance this year
-                    </div>
-                  : (r.perfectAtt||[]).slice(0,6).map((s, i) => (
-                      <div key={s.id} style={{ display:'flex', alignItems:'center', gap:8,
-                        padding:'5px 0', borderBottom:'1px solid #f3f4f6' }}>
-                        <span style={{ fontSize:14 }}>{MEDAL[i]||'⭐'}</span>
-                        <div style={{ flex:1, minWidth:0 }}>
-                          <div style={{ fontWeight:700, fontSize:12, color:'#111827',
-                            overflow:'hidden', textOverflow:'ellipsis', whiteSpace:'nowrap' }}>{s.fullName}</div>
-                          <div style={{ fontSize:10, color:'#9ca3af' }}>{s.department}</div>
-                        </div>
-                        <span style={{ background:'#d1fae5', color:'#065f46', borderRadius:6,
-                          padding:'2px 8px', fontSize:11, fontWeight:800 }}>
-                          {s.presentDays}d ✓
-                        </span>
-                      </div>
-                    ))
-                }
-              </div>
-            </div>
+            {rankPanel({ title: L('सबैभन्दा समयनिष्ठ','Most Punctual Staff'), tone: 'green', list: r.mostPunctual,
+              status: p => `${p.punctualScore}%`, report: 'present-absent', emptyText: 'No punctuality data',
+              note: p => `${p.presentDays}P · ${p.lateCount}L · ${p.totalWorkingDays}wd${joined(p)}` })}
+            {rankPanel({ title: L('कम हाजिरी दर','Most Unpunctual Staff'), tone: 'red', list: r.leastPunctual,
+              status: p => `${p.attRate}%`, report: 'present-absent', emptyText: 'No data',
+              note: p => `${p.absentDays}A · ${p.lateCount}L · ${p.totalWorkingDays}wd${joined(p)}` })}
+            {rankPanel({ title: L('सबैभन्दा बढी ढिला','Most Late Arrivals'), tone: 'orange', list: r.mostLate,
+              status: p => `${p.lateCount} times`, report: 'late-early', emptyText: 'No late arrivals this year 🎉',
+              note: p => `Avg late: ${p.avgLateMins > 0 ? minsToHHMM(p.avgLateMins) : '—'}${joined(p)}` })}
+            {rankPanel({ title: L('सबैभन्दा बढी अगाडि बाहिर','Most Early Departures'), tone: 'amber', list: r.mostEarlyOut,
+              status: p => `${p.earlyCount} times`, report: 'late-early', emptyText: 'No early departures this year',
+              note: p => `Avg early out: ${p.avgEarlyMins > 0 ? minsToHHMM(p.avgEarlyMins) : '—'}${joined(p)}` })}
+            {rankPanel({ title: L('सबैभन्दा बढी बिदा','Most Leave Taking'), tone: 'purple', list: r.mostLeave,
+              status: p => `${p.leaveDays} days`, report: 'present-absent', emptyText: 'No leave taken this year',
+              note: p => `${p.presentDays}P · ${p.totalWorkingDays}wd${joined(p)}` })}
+            {rankPanel({ title: L('सबैभन्दा बढी अनुपस्थित','Most Absences'), tone: 'red', list: r.mostAbsent,
+              status: p => `${p.absentDays} days`, report: 'absent', emptyText: 'No absences this year 🎉',
+              note: p => `Att: ${p.attRate}% · ${p.totalWorkingDays}wd${joined(p)}` })}
+            {rankPanel({ title: L('परफेक्ट हाजिरी','Perfect Attendance'), tone: 'teal', list: r.perfectAtt, limit: 0,
+              status: p => `${p.presentDays}d ✓`, report: 'present-absent', emptyText: 'No staff with perfect attendance this year' })}
           </div>
 
           {/* ── Monthly trend ── */}

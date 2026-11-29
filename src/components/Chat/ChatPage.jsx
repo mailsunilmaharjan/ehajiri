@@ -133,7 +133,7 @@ const ChatPage = () => {
   const unreadTotal = conversations.filter(c => c.unreadCount > 0).length;
 
   return (
-    <div className="page-container" style={{ display: 'flex', flexDirection: 'column', height: 'calc(100vh - 60px)', boxSizing: 'border-box' }}>
+    <div className="page-container" style={{ display: 'flex', flexDirection: 'column', height: 'calc(100vh - 50px)', boxSizing: 'border-box' }}>
       <div className="page-header" style={{ flexShrink: 0 }}>
         <div>
           <h1 className="page-title">💬 Internal Chat</h1>

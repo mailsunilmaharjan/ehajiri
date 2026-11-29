@@ -359,7 +359,7 @@ const LicensePage = () => {
     : [];
 
   return (
-    <div className="page-container" style={{ display:'flex', flexDirection:'column', minHeight:'calc(100vh - 60px)' }}>
+    <div className="page-container" style={{ display:'flex', flexDirection:'column', minHeight:'calc(100vh - 50px)' }}>
 
       {/* ── Page header ── */}
       <div className="page-header">
