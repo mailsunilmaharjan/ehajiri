@@ -158,7 +158,10 @@ body .acc-app .modal > .card.qt-form > .actions { position: sticky; bottom: 0; z
 .acc-app .parties-scroll > table.grid.dg-soft { border: none !important; width: 100%; margin: 0; }
 .acc-app table.parties-grid thead th { position: sticky; top: 0; z-index: 3; box-shadow: inset 0 -1px 0 #cfcfcf; }
 .acc-app table.parties-grid tbody td.pname { font-weight: 400; color: inherit; }
-.acc-app table.parties-grid tbody tr:hover td { font-weight: 700; }
+/* Every Accounts data grid: the whole hovered row is bold, links and buttons included.
+   Not the data-entry tables (.entry), the printed invoice (.inv) or the remarks box under a grid. */
+.acc-app table.grid:not(.entry, .inv) tbody tr:not(.remarks-row):hover > td,
+.acc-app table.grid:not(.entry, .inv) tbody tr:not(.remarks-row):hover > td * { font-weight: 700 !important; }
 .acc-app .parties-remarks { flex: 0 0 auto; min-height: 84px; padding: 8px 14px; background: #fff; border-top: 1px solid #cfcfcf; font-size: 12.5px; color: #334155; overflow: auto; max-height: 30vh; }
 .acc-app .parties-remarks .rm-wrap { display: flex; align-items: flex-start; gap: 24px; }
 .acc-app .parties-remarks .rm-grid { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }

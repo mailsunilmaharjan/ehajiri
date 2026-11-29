@@ -73,7 +73,7 @@ router.get('/alerts', ah(async (req, res) => {
     + "   WHERE l.account_id = a.id AND v.status = 'posted'), 0) AS balance"
     + " FROM acc_ledgers a WHERE a.party_type = 'customer' AND a.credit_limit > 0) x WHERE balance > credit_limit")).rows;
   let rem = (await q(
-    `SELECT r.*, d.doc_no, d.doc_type, d.party_id, ${currentNameSql('d')} AS party FROM acc_reminders r JOIN acc_docs d ON d.id = r.doc_id WHERE r.status = 'open' AND r.remind_on <= %s AND NOT EXISTS (SELECT 1 FROM tasks tk WHERE tk.id = r.task_id AND tk.status IN ('completed','cancelled')) ORDER BY r.remind_on, r.id`,
+    `SELECT r.*, d.doc_no, d.doc_type, d.party_id, d.total, ${currentNameSql('d')} AS party, COALESCE(NULLIF(au.full_name, ''), split_part(r.assigned_to, '@', 1)) AS assigned_name, au.profile_photo AS assigned_photo FROM acc_reminders r JOIN acc_docs d ON d.id = r.doc_id LEFT JOIN users au ON au.username = r.assigned_to WHERE r.status = 'open'AND r.remind_on <= %s AND NOT EXISTS (SELECT 1 FROM tasks tk WHERE tk.id = r.task_id AND tk.status IN ('completed','cancelled')) ORDER BY r.remind_on, r.id`,
     [today])).rows;
   if (!me.isAdmin) rem = rem.filter((r) => r.kind !== 'followup' || !r.assigned_to || r.assigned_to === me.username);   // follow-up tasks: only your own
   for (const r of rem) r.days = diffDays(r.remind_on, today);

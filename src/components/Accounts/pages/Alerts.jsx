@@ -3,6 +3,7 @@ import { Link, useNavigate } from '../lib/router';
 import { useApp } from '../context';
 import DocView from '../components/DocView';
 import { useGrid } from '../components/DataGrid';
+import Avatar from '../../Common/Avatar.jsx';
 import { api, fmtMoney, fmtStamp, waLink } from '../lib/api';
 import { fmtDate, fmtDateShort } from '../lib/dates';
 
@@ -29,7 +30,17 @@ function Remind({ docId, kind, phone, email }) {
   );
 }
 
-function Section({ title, tone, rows, empty, head, row, onOpen }) {
+/** The saved task title repeats "Follow up", the bill no. and the amount; the grid has columns for those. */
+function taskText(r) {
+  let s = String(r.title || '').replace(/^Follow up /, '');
+  if (r.doc_no) {
+    const no = r.doc_no.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    s = s.replace(new RegExp(`(?:,? Rs [\\d,.]+)?(?: on| —) ${no}(?: \\(Rs [\\d,.]+\\))?`), '');
+  }
+  return s.replace(/, Rs [\d,.]*\d(?=, will )/, '').replace(/ on quotation for /, ' — ').replace(/ to (collect|pay)(?= —|$)/, ' — $1 payment');
+}
+
+function Section({ title, tone, rows, empty, head, row, foot, onOpen }) {
   // several grids on this page: none is pre-selected; the arrow keys go to the grid clicked last
   const keyed = useMemo(() => rows.map((r, i) => ({ ...r, _k: i })), [rows]);
   const g = useGrid({ rows: keyed, getId: (r) => r._k, onOpen, autoPick: false });
@@ -39,6 +50,7 @@ function Section({ title, tone, rows, empty, head, row, onOpen }) {
       {rows.length === 0 ? <p className="muted small">{empty}</p> : (
         <table ref={g.gridRef} className="grid dg-soft"><thead><tr>{g.tickTh}<th className="sn">SN</th>{head}</tr></thead>
           <tbody>{keyed.map((r, i) => <tr key={r._k} {...g.rowProps(r)}>{g.tickTd(r)}<td className="sn">{i + 1}</td>{row(r)}</tr>)}</tbody>
+          {foot && <tfoot>{foot}</tfoot>}
         </table>
       )}
     </section>
@@ -117,17 +129,25 @@ export default function Alerts() {
       <header className="page-head"><h1>🔔 Alerts</h1><span className="muted">Due within {a.alert_days} days (change in Company Setup) · bill-wise, oldest bills treated as paid first</span></header>
       <Approvals rows={a.approvals || []} reload={load} />
       <Section title="⏰ Cheque reminders & follow-up tasks" tone="st-open" rows={a.reminders || []} empty="No cheque reminders or follow-up tasks due." onOpen={(r) => view(r.doc_id)}
-        head={<><th>When</th><th>Type</th><th>Task</th><th>Bill</th><th>Assigned to</th><th>Done</th></>}
+        head={<><th>When</th><th>Days</th><th>Type</th><th>Task</th><th>Bill</th><th className="num">Amount</th><th>Assigned to</th><th>Done</th></>}
+        foot={<tr><th colSpan={7} className="num">Total amount</th>
+          <th className="num nowrap">{fmtMoney([...new Map((a.reminders || []).map((r) => [r.doc_id, Number(r.total) || 0])).values()].reduce((n, v) => n + v, 0))}</th>
+          <th colSpan={2} /></tr>}
         row={(r) => (
           <>
-            <td className={`nowrap ${r.days < 0 ? 'neg' : ''}`}>{fmtDateShort(r.remind_on)}<br /><small className="muted">
-              {r.days < 0 ? `${-r.days} day(s) ago` : 'today'}</small></td>
+            <td className={`nowrap ${r.days < 0 ? 'neg' : ''}`}>{fmtDateShort(r.remind_on)}</td>
+            <td className={`nowrap ${r.days < 0 ? 'neg' : ''}`}>{r.days < 0 ? `${-r.days} day(s) ago` : 'today'}</td>
             <td>{r.kind === 'cheque' ? '🧾 Cheque' : '📞 Follow-up'}
               {r.kind === 'followup' && r.priority && r.priority !== 'normal' && <span className={`tag prio-${r.priority}`}>{r.priority}</span>}</td>
-            <td>{r.title}{r.note && <div className="muted small">📝 {r.note}</div>}</td>
-            <td><a onClick={() => view(r.doc_id)}>{r.doc_no}</a></td>
-            <td>{r.assigned_to || '—'}</td>
-            <td><button className="ghost btn-sm" onClick={async () => {
+            <td>{taskText(r)}{r.note && <div className="muted small">📝 {r.note}</div>}</td>
+            <td className="nowrap"><a onClick={() => view(r.doc_id)}>{r.doc_no}</a></td>
+            <td className="num nowrap">{r.total == null ? '' : fmtMoney(r.total)}</td>
+            <td className="nowrap">{r.assigned_to ? (
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7, verticalAlign: 'top' }}>{/* top: keeps the row as short as a text-only row */}
+                <Avatar photo={r.assigned_photo} name={r.assigned_name || r.assigned_to.split('@')[0]} size={18} />
+                {r.assigned_name || r.assigned_to.split('@')[0]}
+              </span>) : '—'}</td>
+            <td className="nowrap"><button className="link" onClick={async () => {
               try { await api.post(`/reminders/${r.id}/done`, {}); load(); window.dispatchEvent(new Event('ehl:acc-alerts')); } catch (err) { alert(err.message); }
             }}>✔ Done</button></td>
           </>
