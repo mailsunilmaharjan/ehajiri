@@ -1,13 +1,17 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { useAuth }     from '../../context/AuthContext.jsx';
 import { useLanguage } from '../../context/LanguageContext.jsx';
 import { useData }     from '../../context/DataContext.jsx';
 import { useSettings } from '../../context/SettingsContext.jsx';
-import { makeDateFormatter } from '../../utils/dateUtils.js';
+import { makeDateFormatter, formatNepalDateTime } from '../../utils/dateUtils.js';
 import DataGrid from '../DataGrid/DataGrid.jsx';
 import useRecoApproval from '../../hooks/useRecoApproval.js';
+import Avatar from '../Common/Avatar.jsx';
+import { SidePanelShell, InfoLine, SectionLabel, DRow, DRowPair, DRowBox, panelBtnStyle } from '../Leave/LeaveVisitPage.jsx';
 
 const StatusBadge = ({ status }) => {
+  const { t } = useLanguage();
   const map = {
     pending:     ['badge-warning', 'Pending'],
     recommended: ['badge-info',    'Recommended'],
@@ -15,15 +19,8 @@ const StatusBadge = ({ status }) => {
     rejected:    ['badge-danger',  'Rejected'],
   };
   const [cls, label] = map[status] || ['badge-gray', status];
-  return <span className={`badge ${cls}`}>{label}</span>;
+  return <span className={`badge ${cls}`}>{t(label)}</span>;
 };
-
-const RecoTag = ({ name }) => (
-  <span style={{ display:'inline-flex', alignItems:'center', gap:4, background:'#d1fae5',
-    color:'#065f46', borderRadius:10, padding:'1px 10px', fontSize:12, fontWeight:600 }}>
-    ✓ {name}
-  </span>
-);
 
 // `embedded` — rendered inside LeaveVisitPage's full-width "Office Visit
 // Approval" popup instead of as its own routed page: skips the
@@ -44,8 +41,9 @@ const OfficeVisitApproval = ({ embedded = false } = {}) => {
   } = useData();
 
   const [showPending, setShowPending] = useState(false);
-  const [actionModal, setActionModal] = useState(null);
-  const [comment,     setComment]     = useState('');
+  const [viewId,      setViewId]      = useState(null);   // application open in the right-side panel
+  const [comment,     setComment]     = useState('');     // remarks typed in that panel
+  const [busy,        setBusy]        = useState(false);
   const [toast,       setToast]       = useState(null);
 
   /* ── Load reco config ── */
@@ -91,12 +89,20 @@ const OfficeVisitApproval = ({ embedded = false } = {}) => {
   // Mirrored server-side in authorizeRecoAction.
   const canShowApprove = (empId) => !(isRecoCompulsory && hasRecommenderFor(empId) && isRecommenderFor(empId));
 
+  /* ── Right-side panel ── */
+  // remarks belong to one application: clear them when another is opened
+  useEffect(() => { setComment(''); }, [viewId]);
+  useEffect(() => {
+    if (!viewId) return;
+    const onKey = (e) => { if (e.key === 'Escape') setViewId(null); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [viewId]);
+
   /* ── Handle action ── */
-  const handleAction = async () => {
-    if (!actionModal) return;
-    const { id, type } = actionModal;
-    setActionModal(null);
-    setComment('');
+  const handleAction = async (id, type) => {
+    if (busy) return;
+    setBusy(true);
     // See LeaveApproval.handleAction — show a server refusal, not a false success.
     try {
       if (type === 'recommend') {
@@ -109,9 +115,11 @@ const OfficeVisitApproval = ({ embedded = false } = {}) => {
         await rejectVisit(id, currentUser.id, comment);
         showToast(t('Application rejected'), 'danger');
       }
+      setViewId(null);
     } catch (err) {
-      showToast(err?.message || 'Action failed', 'danger');
+      showToast(err?.message || 'Action failed', 'danger');   // panel stays open, remarks kept
     }
+    setBusy(false);
   };
 
   // Scope everything on this page to applications the current user is
@@ -122,72 +130,137 @@ const OfficeVisitApproval = ({ embedded = false } = {}) => {
   const isSelf  = (v) => String(v.employeeId) === String(currentUser.id)
     && !['admin', 'superAdmin'].includes(currentUser.role);
   const isMine  = (v) => !isSelf(v) && (isRecommenderFor(v.employeeId, v) || isApproverFor(v.employeeId, v));
-  const myVisits = officeVisits.filter(isMine);
+  // staff details copied onto each row so the grid can search, sort and filter by them
+  const withStaff = (v) => {
+    const e = getEmployeeById(v.employeeId);
+    return { ...v, staffId: e?.employeeId || '', staffName: getEmployeeName(v.employeeId),
+      position: e?.position || '', department: e?.department || '', branch: e?.branch || '' };
+  };
+  const myVisits = officeVisits.filter(isMine).map(withStaff);
   const pending  = myVisits.filter(v => v.status === 'pending');
   const all      = [...myVisits].sort((a, b) => new Date(b.appliedDate) - new Date(a.appliedDate));
 
-  /* ── Grid columns ── */
+  /* ── Grid columns ── one line per row; the rest of the application is in the right-side panel */
   const columns = [
-    { field:'employeeId',  header:t('Name'),          width:150, render:v=><span style={{ fontWeight:600, color:'#111827' }}>{getEmployeeName(v)}</span> },
-    { field:'purpose',     header:'Official Visit',   width:140 },
-    { field:'visitType',   header:'Visit Type',       width:110, render:v=>(
-      <span style={{ fontSize:12, fontWeight:600, padding:'2px 8px', borderRadius:8,
-        background: v==='International' ? '#f5f3ff' : '#f0fdf4',
-        color: v==='International' ? '#7c3aed' : '#059669' }}>
-        {v==='International' ? '🌍' : '🇳🇵'} {v || 'National'}
+    { field:'staffId',     header:t('Staff ID'),     width:90,  render:v=><span style={{ color:'#6b7280' }}>{v || '—'}</span> },
+    { field:'staffName',   header:t('Name'),         width:170, render:(v, row)=>(
+      <span style={{ display:'flex', alignItems:'center', gap:6 }}>
+        <Avatar photo={getEmployeeById(row.employeeId)?.profilePhoto} name={v} size={22} />
+        {v}
       </span>
     )},
-    { field:'country',     header:'Country',          width:100, render:v=>v||'—' },
-    { field:'address',     header:'Address',          width:140, render:v=>v||'—' },
-    { field:'fromDate',    header:t('From Date'),     width:110, render:v=>fd(v) },
-    { field:'toDate',      header:t('To Date'),       width:110, render:v=>fd(v) },
-    { field:'appliedDate', header:t('Applied Date'),  width:110, render:v=>fd(v) },
-    { field:'status',      header:t('Status'),       width:130, render:(v, row)=>(
-      <div>
+    { field:'position',    header:t('Post'),         width:110 },
+    { field:'department',  header:t('Department'),   width:120 },
+    { field:'branch',      header:t('Branch'),       width:120 },
+    { field:'purpose',     header:'Official Visit',  width:130 },
+    { field:'fromDate',    header:t('From Date'),    width:110, render:v=>fd(v) },
+    { field:'toDate',      header:t('To Date'),      width:110, render:v=>fd(v) },
+    { field:'appliedDate', header:t('Applied Date'), width:110, render:v=>fd(v) },
+    { field:'status',      header:t('Status'),       width:120, render:(v, row)=>(
+      <span style={{ display:'inline-flex', alignItems:'center', gap:6 }}>
         <StatusBadge status={v} />
-        {row.recommendedBy && (
-          <div style={{ fontSize:11, color:'#059669', marginTop:2 }}>
-            ✓ {getEmployeeName(row.recommendedBy)}
-          </div>
+        {v === 'pending' && row.recommendedBy && (
+          <span style={{ color:'#059669' }} title={`${t('Recommended By')}: ${getEmployeeName(row.recommendedBy)}`}>✓</span>
         )}
-      </div>
+      </span>
     )},
-    { field:'actions', header:t('Actions'), width:180, filterable:false, sortable:false,
-      render:(_, row) => {
-        const amReco      = isRecommenderFor(row.employeeId, row);
-        const amApprover  = isApproverFor(row.employeeId, row) && canShowApprove(row.employeeId);
-        const canApprove  = canApproveVisit(row);
-        const alreadyReco = !!row.recommendedBy;
-
-        if (row.status !== 'pending') {
-          return <span style={{ fontSize:12, color:'#9ca3af' }}>{row.status==='approved'?'✅':'❌'}</span>;
-        }
-        return (
-          <div style={{ display:'flex', gap:4, flexWrap:'wrap' }}>
-            {amReco && !alreadyReco && (
-              <button className="dg-action-btn"
-                style={{ background:'#059669', color:'white', border:'none', fontSize:12, padding:'3px 8px', borderRadius:4, cursor:'pointer' }}
-                onClick={e => { e.stopPropagation(); setActionModal({ id:row.id, type:'recommend', visit:row }); setComment(''); }}>
-                👍 Reco
-              </button>
-            )}
-            {amApprover && (
-              <button className="dg-action-btn approve"
-                disabled={!canApprove}
-                style={{ opacity: canApprove ? 1 : 0.4, cursor: canApprove ? 'pointer' : 'not-allowed' }}
-                title={canApprove ? t('Approve') : 'Awaiting recommendation first'}
-                onClick={e => { e.stopPropagation(); if (canApprove) { setActionModal({ id:row.id, type:'approve', visit:row }); setComment(''); } }}>✓</button>
-            )}
-            {isApproverFor(row.employeeId, row) && (
-              <button className="dg-action-btn reject"
-                onClick={e => { e.stopPropagation(); setActionModal({ id:row.id, type:'reject', visit:row }); setComment(''); }}>✗</button>
-            )}
-            {!amReco && !isApproverFor(row.employeeId, row) && <span style={{ fontSize:11, color:'#9ca3af' }}>—</span>}
-          </div>
-        );
-      }
-    },
   ];
+  // click a row (or move with the arrow keys) to open it; click it again to close
+  const gridProps = {
+    columns,
+    toolbarRightInset: viewId ? 456 : 0,
+    onRowClick: (row) => setViewId(cur => cur === row.id ? null : row.id),
+    onFocusChange: (row) => setViewId(row.id),
+  };
+
+  // read from the live list, so the panel always shows the application's current state
+  const view = viewId ? myVisits.find(v => v.id === viewId) : null;
+  const renderPanel = () => {
+    const open          = view.status === 'pending';
+    const approver      = isApproverFor(view.employeeId, view);
+    const canReco       = open && isRecommenderFor(view.employeeId, view) && !view.recommendedBy;
+    const canApproveBtn = open && approver && canShowApprove(view.employeeId);
+    const canReject     = open && approver;
+    const canAct        = canReco || canApproveBtn || canReject;
+    const allowed       = canApproveVisit(view);
+    const when          = (at, date) => at ? formatNepalDateTime(at, fd) : fd(date);
+    const intl          = view.visitType === 'International';
+    // in a portal so it sits above the pending-applications popup as well as the page
+    return createPortal(
+      <div style={{ position:'relative', zIndex:1500 }} onClick={e => e.stopPropagation()}>
+        <SidePanelShell
+          avatarPhoto={getEmployeeById(view.employeeId)?.profilePhoto}
+          avatarName={view.staffName}
+          infoLine={<InfoLine items={[
+            { label:'Staff ID',   value:view.staffId },
+            { label:'Post',       value:view.position },
+            { label:'Department', value:view.department },
+            { label:'Branch',     value:view.branch },
+          ]} />}
+          subtitle={
+            <div style={{ background:'#eff6ff', border:'1.5px solid #bfdbfe', borderRadius:8, padding:'8px 12px', marginTop:4, color:'#1e40af' }}>
+              {t('Official Visit')}: <strong style={{ fontSize:13.5 }}>{view.officialVisit || view.purpose || '—'}</strong>
+            </div>
+          }
+          statusBadge={<StatusBadge status={view.status} />}
+          onClose={() => setViewId(null)}
+          footer={<>
+            {canReco && (
+              <button style={panelBtnStyle('success')} disabled={busy} onClick={() => handleAction(view.id, 'recommend')}>👍 {t('Recommend')}</button>
+            )}
+            {canApproveBtn && (
+              <button style={{ ...panelBtnStyle('success'), opacity: allowed ? 1 : 0.4, cursor: allowed ? 'pointer' : 'not-allowed' }}
+                disabled={busy || !allowed} title={allowed ? '' : 'Awaiting recommendation first'}
+                onClick={() => handleAction(view.id, 'approve')}>✓ {t('Approve')}</button>
+            )}
+            {canReject && (
+              <button style={panelBtnStyle('danger')} disabled={busy} onClick={() => handleAction(view.id, 'reject')}>✗ {t('Reject')}</button>
+            )}
+            {!canAct && (
+              <button style={panelBtnStyle()} onClick={() => setViewId(null)}>{t('Close')}</button>
+            )}
+          </>}
+        >
+          <SectionLabel>🗓️ {t('Application Details')}</SectionLabel>
+          <DRowPair
+            left={{ icon: intl ? '🌍' : '🇳🇵', label:'Visit Type', value: view.visitType || 'National' }}
+            right={{ icon:'🌐', label:'Country', value: intl ? (view.country || '—') : 'Nepal' }}
+          />
+          <DRow icon="📍" label="Address" value={view.address || view.location} />
+          <DRowPair
+            left={{ icon:'📆', label:t('From Date'), value:fd(view.fromDate) }}
+            right={{ icon:'📆', label:t('To Date'),  value:fd(view.toDate) }}
+          />
+          <DRow icon="🗓️" label={t('Applied Date')} value={fd(view.appliedDate)} />
+          <DRowBox icon="📝" label="Description" value={view.description || view.reason} />
+
+          {(view.recommendedBy || view.approvedBy) && (
+            <div style={{ marginTop:16 }}>
+              <SectionLabel color="#059669">✅ {t('Recommendation & Approval Details')}</SectionLabel>
+              {view.recommendedBy && (
+                <DRow icon="👍" label={t('Recommended By')} value={`${getEmployeeName(view.recommendedBy)} · ${when(view.recommendedAt, view.recommendedDate)}`} />
+              )}
+              <DRowBox icon="💭" label={t('Recommend Comment')} value={view.recommendComment} bg="#f0fdf4" border="#bbf7d0" color="#059669" />
+              {view.approvedBy && (
+                <DRow icon="✅" label={view.status === 'rejected' ? t('Rejected By') : t('Approved By')}
+                  value={`${getEmployeeName(view.approvedBy)} · ${when(view.approvedAt, view.approvedDate)}`} />
+              )}
+            </div>
+          )}
+          <DRowBox icon="🗨️" label={t('Comment')} value={view.comment} bg="#f9fafb" border="#e5e7eb" color="#374151" />
+
+          {canAct && (
+            <div className="form-group" style={{ marginTop:16 }}>
+              <label className="form-label">{t('Remarks')} ({t('Optional')})</label>
+              <textarea className="form-control" rows={3} placeholder={t('Enter comment')}
+                value={comment} onChange={e => setComment(e.target.value)} />
+            </div>
+          )}
+        </SidePanelShell>
+      </div>,
+      document.body
+    );
+  };
 
   return (
     <div className={embedded ? '' : 'page-container'}>
@@ -239,7 +312,7 @@ const OfficeVisitApproval = ({ embedded = false } = {}) => {
               <button className="modal-close" onClick={() => setShowPending(false)}>✕</button>
             </div>
             <div className="modal-body">
-              <DataGrid columns={columns} data={pending} defaultPageSize={10}
+              <DataGrid {...gridProps} data={pending} defaultPageSize={10}
                 showSearch={true} searchPlaceholder={t("Search")+"..."} compact={true} />
             </div>
             <div className="modal-footer">
@@ -250,62 +323,10 @@ const OfficeVisitApproval = ({ embedded = false } = {}) => {
       )}
 
       {/* Full grid */}
-      <DataGrid columns={columns} data={embedded ? pending : all} defaultPageSize={10}
+      <DataGrid {...gridProps} data={embedded ? pending : all} defaultPageSize={10}
         showSearch={true} searchPlaceholder={t('Search')+'...'} title={t('Visit Applications')} compact={true} />
 
-      {/* Action Modal */}
-      {actionModal && (
-        <div className="modal-overlay">
-          <div className="modal modal-sm" onClick={e => e.stopPropagation()}>
-            <div className="modal-header">
-              <h2>
-                {actionModal.type === 'recommend' ? '👍 Recommend'
-                  : actionModal.type === 'approve' ? `✅ ${t('Approve')}`
-                  : `❌ ${t('Reject')}`} — Office Visit
-              </h2>
-              <button className="modal-close" onClick={() => setActionModal(null)}>✕</button>
-            </div>
-            <div className="modal-body">
-              <div style={{ background:'#f9fafb', borderRadius:8, padding:12, marginBottom:14, fontSize:13 }}>
-                <div style={{ fontWeight:700, color:'#111827' }}>{getEmployeeName(actionModal.visit.employeeId)}</div>
-                <div style={{ color:'#374151', marginTop:2 }}>
-                  {actionModal.visit.purpose || actionModal.visit.officialVisit}
-                  {actionModal.visit.visitType && (
-                    <span style={{ marginLeft:8, fontSize:11, fontWeight:700, padding:'1px 8px', borderRadius:8,
-                      background: actionModal.visit.visitType==='International'?'#f5f3ff':'#f0fdf4',
-                      color: actionModal.visit.visitType==='International'?'#7c3aed':'#059669' }}>
-                      {actionModal.visit.visitType==='International'?'🌍':'🇳🇵'} {actionModal.visit.visitType}
-                    </span>
-                  )}
-                </div>
-                {actionModal.visit.country && <div style={{ color:'#374151' }}>Country: <strong>{actionModal.visit.country}</strong></div>}
-                <div style={{ color:'#374151' }}>{actionModal.visit.address||actionModal.visit.location}</div>
-                <div style={{ color:'#374151' }}>{actionModal.visit.fromDate} – {actionModal.visit.toDate}</div>
-                {actionModal.visit.description && <div style={{ color:'#6b7280', marginTop:4 }}>{actionModal.visit.description}</div>}
-                {actionModal.visit.recommendedBy && (
-                  <div style={{ marginTop:6 }}>
-                    <RecoTag name={getEmployeeName(actionModal.visit.recommendedBy)} />
-                  </div>
-                )}
-              </div>
-              <div className="form-group">
-                <label className="form-label">{t('Comment')} ({t('Optional')})</label>
-                <textarea className="form-control" rows={3} placeholder={t('Enter comment')}
-                  value={comment} onChange={e => setComment(e.target.value)} />
-              </div>
-            </div>
-            <div className="modal-footer">
-              <button className="btn btn-outline" onClick={() => setActionModal(null)}>{t('Cancel')}</button>
-              <button
-                className={`btn ${actionModal.type === 'reject' ? 'btn-danger' : 'btn-success'}`}
-                onClick={handleAction}>
-                {actionModal.type === 'recommend' ? '👍 Confirm Recommendation'
-                  : actionModal.type === 'approve' ? `✅ ${t('Approve')}` : `❌ ${t('Reject')}`}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      {view && renderPanel()}
 
       {toast && (
         <div className="toast-container">

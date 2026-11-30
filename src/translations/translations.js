@@ -51,6 +51,7 @@ const translations = {
   'Staff ID': 'कर्मचारी आईडी',
   'Department': 'विभाग',
   'Position': 'पद',
+  'Post': 'पद',
   'Role': 'भूमिका',
   'Email': 'इमेल',
   'Phone': 'फोन',

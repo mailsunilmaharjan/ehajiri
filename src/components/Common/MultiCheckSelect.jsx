@@ -110,7 +110,7 @@ const MultiCheckSelect = ({ label, value, onChange, options, displayFn, placehol
               const lbl   = isAll ? placeholder : (displayFn ? displayFn(v) : v);
               const highlighted = i === activeIndex;
               return (
-                <div key={v ?? '__all'} ref={el => itemRefs.current[i] = el}
+                <div className="dd-row" key={v ?? '__all'} ref={el => itemRefs.current[i] = el}
                   onMouseDown={e => { e.preventDefault(); selectNav(v); }}
                   onMouseEnter={() => setActiveIndex(i)}
                   style={{ padding: '7px 10px', display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer',

@@ -211,7 +211,7 @@ const MultiSelectDropdown = ({ options, value, onChange, placeholder = 'All', ma
               const highlighted = i === activeIndex;
               const stripeBg = isAllRow ? 'transparent' : ((i - 1) % 2 === 0 ? '#fff' : '#fafafa');
               return (
-                <label key={isAllRow ? '__all' : opt.value}
+                <label className="dd-row" key={isAllRow ? '__all' : opt.value}
                   ref={el => itemRefs.current[i] = el}
                   onClick={() => selectNav(opt)}
                   onMouseEnter={() => setActiveIndex(i)}

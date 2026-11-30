@@ -119,7 +119,7 @@ const NameComboBox = ({ suggestions = [], value, onChange, placeholder, hasError
             {filtered.map((s, i) => {
               const active = s.value === value;
               return (
-                <div key={s.value}
+                <div className="dd-row" key={s.value}
                   onMouseDown={e => { e.preventDefault(); handleSelect(s); }}
                   style={{
                     display:'flex', alignItems:'center', gap:10, padding:'9px 14px',
@@ -266,7 +266,7 @@ const TreeSelect = ({ areas, value, onChange, excludeId, placeholder }) => {
             {filtered.map(a => {
               const isSelected = parseInt(value) === a.id;
               return (
-                <div key={a.id}
+                <div className="dd-row" key={a.id}
                   onClick={()=>{ onChange(String(a.id)); setOpen(false); setSearch(''); }}
                   style={{ display:'flex', alignItems:'center', padding:'7px 12px', cursor:'pointer',
                     background:isSelected?'#eff6ff':'transparent',

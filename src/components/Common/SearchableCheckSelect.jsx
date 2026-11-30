@@ -24,7 +24,7 @@ import { matchesStaffSearch } from '../../utils/staffSearch.js';
 /* ── Checkbox row item ─────────────────────────────────────── */
 const OptionRow = ({ label, sub, photo, showAvatar, checked, highlighted, stripeBg, onClick, onMouseEnter, itemRef }) => {
   return (
-    <div
+    <div className="dd-row"
       ref={itemRef}
       onClick={onClick}
       onMouseEnter={onMouseEnter}

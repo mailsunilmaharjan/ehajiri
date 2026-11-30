@@ -301,7 +301,7 @@ const NepaliDatePicker = forwardRef(({ value, onChange, error, maxToday = false,
           background:'#fff', border:'1px solid #d1d5db', borderRadius:8, boxShadow:'0 8px 24px rgba(0,0,0,.14)',
           maxHeight:220, overflowY:'auto', minWidth:150, fontSize:13 }}>
           {monMatches.map((m, i) => (
-            <li key={m} onMouseDown={e => { e.preventDefault(); pickMonth(m, true); }}
+            <li className="dd-row" key={m} onMouseDown={e => { e.preventDefault(); pickMonth(m, true); }}
               style={{ padding:'5px 10px', cursor:'pointer', background: i === monHi ? '#eff6ff' : 'transparent', borderLeft: m === mm ? '3px solid #1a56db' : '3px solid transparent' }}>
               <span style={{ color:'#9ca3af', marginRight:8 }}>{String(m).padStart(2,'0')}</span>{MONTHS[m-1]}
             </li>

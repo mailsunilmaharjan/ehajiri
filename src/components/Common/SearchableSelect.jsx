@@ -11,7 +11,8 @@ import { matchesStaffSearch } from '../../utils/staffSearch.js';
  * Props:
  *   value        — string (single) | string[] (multiple)
  *   onChange     — (value) => void
- *   options      — [{ value, label, sub?, photo? }] — `photo` (a data-URL or
+ *   options      — [{ value, label, sub?, right?, photo? }] — `right` (JSX) is
+ *                  shown at the right end of the open row; `photo` (a data-URL or
  *                  null) only matters when showAvatar is true; `sub` (e.g.
  *                  "Staff ID - Post") renders as a small gray line under the
  *                  label in the open dropdown rows when present.
@@ -315,7 +316,7 @@ const SearchableSelect = forwardRef(({
                   const highlighted = i === activeIndex;
                   const stripeBg    = i % 2 === 0 ? '#fff' : 'var(--ui-dd-stripe, #fafafa)';
                   return (
-                    <div key={opt.value}
+                    <div className="dd-row" key={opt.value}
                       ref={el => itemRefs.current[i] = el}
                       onMouseEnter={() => setActiveIndex(i)}
                       onMouseDown={e => { e.preventDefault(); handleSelect(opt.value); }}
@@ -353,6 +354,9 @@ const SearchableSelect = forwardRef(({
                               <span style={{ fontSize:10.5, color:'#9ca3af', fontWeight:400 }}>{opt.sub}</span>
                             )}
                           </span>
+                          {opt.right && (
+                            <span style={{ marginLeft:'auto', paddingLeft:8, flexShrink:0, textAlign:'right' }}>{opt.right}</span>
+                          )}
                         </>
                       )}
                     </div>

@@ -20,6 +20,8 @@ import useRecoApproval from '../../hooks/useRecoApproval.js';
 import useLeaveOpening from '../../hooks/useLeaveOpening.js';
 import LeaveApproval from './LeaveApproval.jsx';
 import LeaveManualBulkImportModal from './LeaveManualBulkImportModal.jsx';
+import LeaveBalanceTag from './LeaveBalanceTag.jsx';
+import { leaveBalanceByType } from '../../utils/leaveBalance.js';
 import OfficeVisitImportModal from '../OfficeVisit/OfficeVisitImportModal.jsx';
 import OfficeVisitApproval from '../OfficeVisit/OfficeVisitApproval.jsx';
 import { LeaveAdvancedFilter, DEFAULT_ADV_FILTERS } from './LeaveCalculation.jsx';
@@ -228,7 +230,7 @@ const LeavePanel = () => {
     // someone outside their own branch/department, so that toggle must
     // search the unscoped list, not filteredLeaves.
     leaves: allLeaves,
-    deleteLeave, addLeave, updateLeave, approveLeave, rejectLeave, recommendLeave, getEmployeeName, getEmployeeById, getLeaveTypeName, getLeaveTypeColor, leaveTypes, getLeaveBalance, refreshLeaveBalances, filteredEmployees: employees, employees: allEmployees,
+    deleteLeave, addLeave, updateLeave, approveLeave, rejectLeave, recommendLeave, getEmployeeName, getEmployeeById, getLeaveTypeName, getLeaveTypeColor, leaveTypes, getLeaveBalance, leaveBalances, refreshLeaveBalances, filteredEmployees: employees, employees: allEmployees,
   } = useData();
 
   const [filterStatus, setFilterStatus] = useState([]);   // [] = All; otherwise the ticked statuses
@@ -370,7 +372,7 @@ const LeavePanel = () => {
   const [manualAlert, setManualAlert] = useState(null);
   /* Ctrl+S submits the Manual Entry form — same action as the Save button */
   useSaveShortcut(showManual, () => manualFormRef.current?.requestSubmit());
-  useEffect(() => { if (showManual) refreshRecoApproval(); }, [showManual]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (showManual) { refreshRecoApproval(); refreshLeaveOpening(); refreshLeaveBalances(); } }, [showManual]); // eslint-disable-line react-hooks/exhaustive-deps
   /* ── Inline approve/reject modal ── */
   const [actionModal, setActionModal]   = useState(null); // { id, type:'approve'|'reject', leave }
   const [comment,     setComment]       = useState('');
@@ -524,35 +526,13 @@ const LeavePanel = () => {
   const advLeaveTypeOpts = useMemo(() => ltConfigs.map(lt => ({ value:lt.shortName, label:`${lt.name} (${lt.shortName})` })), [ltConfigs]);
 
   /* ── Balance from Leave Calculation's saved opening figures, for current FY ── */
-  const balance = useMemo(() => {
-    try {
-      const defaultFY = (settings.fiscalYears || []).find(f => f.isDefault) || (settings.fiscalYears || [])[0];
-      if (!defaultFY) return getLeaveBalance(currentUser.id);
-
-      const fyId    = String(defaultFY.id);
-      const prevKey = 'prev_' + fyId;
-      const empId   = String(currentUser.id);
-
-      const result = {};
-      ltConfigs.forEach(lt => {
-        const prevYear = Number(leaveOpening[prevKey]?.[empId]?.[lt.shortName] ?? 0);
-        const currYear = Number(leaveOpening[fyId]?.[empId]?.[lt.shortName]    ?? 0);
-        const used     = (leaves || [])
-          .filter(l => String(l.employeeId) === empId
-                    && l.leaveTypeCode === lt.shortName
-                    && (l.status === 'approved' || l.status === 'pending'))
-          .reduce((s, l) => s + Number(l.days || 0), 0);
-        // Server-side credits (e.g. OT-to-leave grants from the Overtime
-        // Approval page) live in leave_balances, not the opening/used math
-        // above — add them in so a granted day actually shows up here.
-        const credited = Number(getLeaveBalance(empId)?.[lt.shortName] || 0);
-        result[lt.shortName] = Math.max(0, prevYear + currYear + credited - used);
-      });
-      return result;
-    } catch {
-      return getLeaveBalance(currentUser.id);
-    }
-  }, [settings.fiscalYears, currentUser.id, ltConfigs, leaves, getLeaveBalance, leaveOpening]);
+  const balanceInfoFor = useCallback((empId) =>
+    leaveBalanceByType({ settings, opening: leaveOpening, leaves, leaveBalances, empId }),
+  [settings, leaveOpening, leaves, leaveBalances]);
+  const myBalanceInfo = useMemo(() => balanceInfoFor(currentUser.id), [balanceInfoFor, currentUser.id]);
+  const balance = useMemo(() => (myBalanceInfo
+    ? Object.fromEntries(Object.entries(myBalanceInfo).map(([code, b]) => [code, b.available]))
+    : getLeaveBalance(currentUser.id)), [myBalanceInfo, getLeaveBalance, currentUser.id]);
   const selectedLtConfig = useMemo(() =>
     ltConfigs.find(lt => lt.shortName === applyForm.leaveTypeCode),
   [ltConfigs, applyForm.leaveTypeCode]);
@@ -937,7 +917,7 @@ const LeavePanel = () => {
                       const sel   = isAll ? filterTypes.length === 0 : filterTypes.includes(lt.shortName);
                       const highlighted = i === activeIndex;
                       return (
-                        <div key={isAll ? '__all' : lt.shortName} ref={el => itemRefs.current[i] = el}
+                        <div className="dd-row" key={isAll ? '__all' : lt.shortName} ref={el => itemRefs.current[i] = el}
                           onMouseDown={e=>{e.preventDefault(); selectNav(lt);}}
                           onMouseEnter={() => setActiveIndex(i)}
                           style={{ padding:'8px 12px', display:'flex', alignItems:'center', gap:8, cursor:'pointer',
@@ -999,7 +979,7 @@ const LeavePanel = () => {
                       const isAll = fy.id === null;
                       const sel = isAll ? effFYs.length === 0 : effFYs.includes(String(fy.id));
                       return (
-                        <div key={isAll ? '__all' : fy.id}
+                        <div className="dd-row" key={isAll ? '__all' : fy.id}
                           onMouseDown={e => {
                             e.preventDefault();
                             if (isAll) { setFilterFYs([]); return; }
@@ -1045,7 +1025,7 @@ const LeavePanel = () => {
                       const isAll = st === 'all';
                       const sel = isAll ? filterStatus.length === 0 : filterStatus.includes(st);
                       return (
-                        <div key={st}
+                        <div className="dd-row" key={st}
                           onMouseDown={e => {
                             e.preventDefault();
                             if (isAll) { setFilterStatus([]); return; }
@@ -1626,7 +1606,9 @@ const LeavePanel = () => {
         }));
         const activeEmps = allEmployees.filter(e => e.active !== false)
           .sort((a, b) => staffRankCompare(a, b, settings));
-        const ltOpts = ltConfigs.map(lt => ({ value: lt.shortName, label: lt.name }));
+        const manualBalance = manualForm.employeeId ? balanceInfoFor(manualForm.employeeId) : null;
+        const ltOpts = ltConfigs.map(lt => ({ value: lt.shortName, label: lt.name,
+          right: manualBalance && <LeaveBalanceTag info={manualBalance[lt.shortName]} /> }));
 
         /* only staff configured (Staff Detail → Set Recommendator & Approval) for this employee */
         const manualCfg    = recoConfig[String(manualForm.employeeId)] || {};
@@ -1852,7 +1834,7 @@ const LeavePanel = () => {
                       onChange={v => handleApplyChange('leaveTypeCode', v)}
                       placeholder="— Select Leave Type —"
                       options={ltConfigs.map(lt => ({ value: lt.shortName, label: lt.name,
-                        sub: `${balance[lt.shortName] || 0} days remaining` }))} />
+                        right: <LeaveBalanceTag info={myBalanceInfo?.[lt.shortName] || { available: balance[lt.shortName] }} /> }))} />
                     <Err msg={applyErrors.leaveTypeCode} />
 
                     {/* Leave type detail chips */}
@@ -3542,7 +3524,7 @@ const MultiDrop = ({ label, options, selected, onChange, allLabel = 'All', width
               const isAll = o.value === null;
               const sel = isAll ? selected.length === 0 : selected.map(String).includes(String(o.value));
               return (
-                <div key={isAll ? '__all' : o.value}
+                <div className="dd-row" key={isAll ? '__all' : o.value}
                   onMouseDown={e => {
                     e.preventDefault();
                     if (isAll) { onChange([]); return; }

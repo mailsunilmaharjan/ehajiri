@@ -168,7 +168,7 @@ export default function SelectEnhancer() {
               const current = o.value === st.sel.value;
               const hi = i === st.active;
               return (
-                <div key={`${o.i}`} ref={(el) => { itemRefs.current[i] = el; }}
+                <div className={o.disabled ? undefined : 'dd-row'} key={`${o.i}`} ref={(el) => { itemRefs.current[i] = el; }}
                   onMouseEnter={() => !o.disabled && setSt((s) => (s ? { ...s, active: i } : s))}
                   onMouseDown={(e) => { e.preventDefault(); pick(o); }}
                   style={{

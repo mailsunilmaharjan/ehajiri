@@ -133,7 +133,7 @@ const StaffDropdown = ({ employees, value, onChange, autoOpen = false }) => {
                 const stripeBg = i % 2 === 0 ? '#fff' : '#fafafa';
                 const sub = [emp.employeeId, emp.position || emp.department].filter(Boolean).join(' - ');
                 return (
-                  <div key={emp.id} ref={el => itemRefs.current[i] = el}
+                  <div className="dd-row" key={emp.id} ref={el => itemRefs.current[i] = el}
                     onClick={() => select(emp)}
                     onMouseEnter={() => setActiveIndex(i)}
                     style={{ padding: '5px 12px', cursor: 'pointer', fontSize: 12, display: 'flex', alignItems: 'center', gap: 8,

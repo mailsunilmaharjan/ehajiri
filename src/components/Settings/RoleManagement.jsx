@@ -330,7 +330,7 @@ const StaffOverrideSection = ({ employees, saved, onSave }) => {
               background: 'white', border: '1px solid #d1d5db', borderRadius: 6,
               boxShadow: '0 4px 12px rgba(0,0,0,.12)', maxHeight: 220, overflowY: 'auto', marginTop: 2 }}>
               {filtered.slice(0, 20).map(e => (
-                <div key={e.id}
+                <div className="dd-row" key={e.id}
                   onClick={() => { selectEmp(String(e.id)); setSearch(e.fullName); }}
                   style={{ padding: '8px 12px', cursor: 'pointer', fontSize: 13,
                     borderBottom: '1px solid #f3f4f6', display: 'flex', alignItems: 'center', gap: 8 }}

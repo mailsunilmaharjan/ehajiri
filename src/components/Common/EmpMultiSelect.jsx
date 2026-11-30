@@ -179,7 +179,7 @@ const EmpMultiSelect = ({ value = [], onChange, employees, postMap = {}, formatL
                   const checked  = selected.includes(o.id);
                   const stripeBg = i % 2 === 0 ? '#fff' : '#fafafa';
                   return (
-                    <div key={o.id} onMouseDown={e => { e.preventDefault(); toggle(o.id); }}
+                    <div className="dd-row" key={o.id} onMouseDown={e => { e.preventDefault(); toggle(o.id); }}
                       style={{ padding:'5px 10px', display:'flex', alignItems:'center', gap:7,
                         cursor:'pointer', fontSize:11.5, transition:'background .12s',
                         background: checked ? '#eff6ff' : stripeBg,

@@ -1285,7 +1285,7 @@ const CheckDropdown = ({ options, value = [], onChange, allKey = 'All' }) => {
             const checked = has(opt.value);
             const isAllOpt = opt.value === allKey;
             return (
-              <label key={opt.value} style={{
+              <label className="dd-row" key={opt.value} style={{
                 display:'flex', alignItems:'center', gap:8, padding:'8px 12px',
                 cursor:'pointer', userSelect:'none',
                 background: checked ? '#eff6ff' : 'transparent',

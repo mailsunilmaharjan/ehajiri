@@ -95,7 +95,7 @@ const SearchSelect = ({ value, onChange, options, placeholder, error }) => {
           </div>
           <div style={{ overflowY: 'auto', flex: 1 }}>
             {filtered.map((opt, i) => (
-              <div key={opt} ref={el => itemRefs.current[i] = el}
+              <div className="dd-row" key={opt} ref={el => itemRefs.current[i] = el}
                 onMouseDown={e => { e.preventDefault(); select(opt); }}
                 onMouseEnter={() => setActiveIndex(i)}
                 style={{

@@ -1,13 +1,17 @@
 import React, { useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { useAuth }     from '../../context/AuthContext.jsx';
 import { useLanguage } from '../../context/LanguageContext.jsx';
 import { useData }     from '../../context/DataContext.jsx';
 import { useSettings } from '../../context/SettingsContext.jsx';
-import { makeDateFormatter } from '../../utils/dateUtils.js';
+import { makeDateFormatter, formatNepalDateTime } from '../../utils/dateUtils.js';
 import DataGrid from '../DataGrid/DataGrid.jsx';
 import useRecoApproval from '../../hooks/useRecoApproval.js';
+import Avatar from '../Common/Avatar.jsx';
+import { SidePanelShell, InfoLine, SectionLabel, DRow, DRowPair, DRowBox, panelBtnStyle } from './LeaveVisitPage.jsx';
 
 const StatusBadge = ({ status }) => {
+  const { t } = useLanguage();
   const map = {
     pending:     ['badge-warning', 'Pending'],
     recommended: ['badge-info',    'Recommended'],
@@ -15,15 +19,8 @@ const StatusBadge = ({ status }) => {
     rejected:    ['badge-danger',  'Rejected'],
   };
   const [cls, label] = map[status] || ['badge-gray', status];
-  return <span className={`badge ${cls}`}>{label}</span>;
+  return <span className={`badge ${cls}`}>{t(label)}</span>;
 };
-
-const RecoTag = ({ name }) => (
-  <span style={{ display:'inline-flex', alignItems:'center', gap:4, background:'#d1fae5',
-    color:'#065f46', borderRadius:10, padding:'1px 10px', fontSize:12, fontWeight:600 }}>
-    ✓ {name}
-  </span>
-);
 
 // `embedded` — rendered inside LeaveVisitPage's full-width "Leave Approval"
 // popup instead of as its own routed page: skips the page-container/
@@ -47,19 +44,10 @@ const LeaveApproval = ({ embedded = false } = {}) => {
   } = useData();
 
   const [showPending, setShowPending] = useState(false);
-  const [actionModal, setActionModal] = useState(null); // { id, type: 'approve'|'reject'|'recommend', leave }
-  const [comment,     setComment]     = useState('');
+  const [viewId,      setViewId]      = useState(null);   // application open in the right-side panel
+  const [comment,     setComment]     = useState('');     // remarks typed in that panel
+  const [busy,        setBusy]        = useState(false);
   const [toast,       setToast]       = useState(null);
-  // Reason is truncated in the grid itself (see the reason column's render
-  // below) so the table fits the screen without a horizontal scrollbar —
-  // the full text shows in the panel below the grid instead. selectedReason
-  // is "sticky" (set by clicking a row, defaults to the first row) so
-  // there's always something there; hoverReason is a temporary override
-  // while the pointer is over a row's Reason cell, falling back to the
-  // selection once it leaves. Same convention as Missing Attendance
-  // Requests' identical Reason column.
-  const [selectedReason, setSelectedReason] = useState(null);
-  const [hoverReason,    setHoverReason]    = useState(null);
 
   /* ── Load reco config ── */
   const { assignments: recoConfig } = useRecoApproval();
@@ -107,12 +95,20 @@ const LeaveApproval = ({ embedded = false } = {}) => {
   // Mirrored server-side in authorizeRecoAction.
   const canShowApprove = (empId) => !(isRecoCompulsory && hasRecommenderFor(empId) && isRecommenderFor(empId));
 
+  /* ── Right-side panel ── */
+  // remarks belong to one application: clear them when another is opened
+  useEffect(() => { setComment(''); }, [viewId]);
+  useEffect(() => {
+    if (!viewId) return;
+    const onKey = (e) => { if (e.key === 'Escape') setViewId(null); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [viewId]);
+
   /* ── Handle action ── */
-  const handleAction = async () => {
-    if (!actionModal) return;
-    const { id, type } = actionModal;
-    setActionModal(null);
-    setComment('');
+  const handleAction = async (id, type) => {
+    if (busy) return;
+    setBusy(true);
     // Await the server so a refusal shows its reason (DataContext rolls the
     // row back) instead of a false success toast.
     try {
@@ -126,9 +122,11 @@ const LeaveApproval = ({ embedded = false } = {}) => {
         await rejectLeave(id, currentUser.id, comment);
         showToast(t('Application rejected'), 'danger');
       }
+      setViewId(null);
     } catch (err) {
-      showToast(err?.message || 'Action failed', 'danger');
+      showToast(err?.message || 'Action failed', 'danger');   // panel stays open, remarks kept
     }
+    setBusy(false);
   };
 
   // Scope everything on this page to applications the current user is
@@ -142,103 +140,138 @@ const LeaveApproval = ({ embedded = false } = {}) => {
   const isSelf = (l) => String(l.employeeId) === String(currentUser.id)
     && !['admin', 'superAdmin'].includes(currentUser.role);
   const isMine = (l) => !isSelf(l) && (isRecommenderFor(l.employeeId, l) || isApproverFor(l.employeeId, l));
-  const myLeaves       = leaves.filter(isMine);
+  // staff details copied onto each row so the grid can search, sort and filter by them
+  const withStaff = (l) => {
+    const e = getEmployeeById(l.employeeId);
+    return { ...l, staffId: e?.employeeId || '', staffName: getEmployeeName(l.employeeId),
+      position: e?.position || '', department: e?.department || '', branch: e?.branch || '' };
+  };
+  const myLeaves       = leaves.filter(isMine).map(withStaff);
   const pendingLeaves  = myLeaves.filter(l => l.status === 'pending');
   const allLeaves      = [...myLeaves].sort((a, b) => new Date(b.appliedDate) - new Date(a.appliedDate));
 
-  // Default selection is the first row, so the Reason panel below the grid
-  // is never empty on load — re-applied whenever the underlying data
-  // changes (e.g. after an approve/reject reloads it).
-  useEffect(() => {
-    setSelectedReason(allLeaves.length ? allLeaves[0].reason : null);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [allLeaves[0]?.id, allLeaves.length]);
-
-  // Truncated inline, full text shown in the panel below the grid — keeps
-  // the Reason column narrow enough that the table fits the screen width
-  // instead of needing a horizontal scrollbar.
-  const reasonCell = (v) => v ? (
-    <span
-      onMouseEnter={() => setHoverReason(v)}
-      onMouseLeave={() => setHoverReason(null)}
-      style={{ display: 'block', maxWidth: 'clamp(140px, 18vw, 320px)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', cursor: 'default' }}>
-      {v}
-    </span>
-  ) : <span style={{ color: '#d1d5db' }}>—</span>;
-
-  /* ── Grid columns ── */
+  /* ── Grid columns ── one line per row; reason and approval trail are in the right-side panel */
   const columns = [
-    { field:'employeeId',    header:t('Name'),         width:150, render:v=><span style={{ fontWeight:600, color:'#111827' }}>{getEmployeeName(v)}</span> },
+    { field:'staffId',       header:t('Staff ID'),     width:90,  render:v=><span style={{ color:'#6b7280' }}>{v || '—'}</span> },
+    { field:'staffName',     header:t('Name'),         width:170, render:(v, row)=>(
+      <span style={{ display:'flex', alignItems:'center', gap:6 }}>
+        <Avatar photo={getEmployeeById(row.employeeId)?.profilePhoto} name={v} size={22} />
+        {v}
+      </span>
+    )},
+    { field:'position',      header:t('Post'),         width:110 },
+    { field:'department',    header:t('Department'),   width:120 },
+    { field:'branch',        header:t('Branch'),       width:120 },
     { field:'leaveTypeCode', header:t('Type'),         width:140, render:v=>(
       <span style={{ display:'flex', alignItems:'center', gap:6 }}>
         <span style={{ width:8, height:8, borderRadius:'50%', background:getLeaveTypeColor(v), flexShrink:0, display:'inline-block' }}></span>
         {getLeaveTypeName(v)}
       </span>
     )},
-    { field:'fromDate',    header:t('From Date'),    width:110, render:v=>fd(v) },
-    { field:'toDate',      header:t('To Date'),      width:110, render:v=>fd(v) },
-    { field:'days',        header:t('Days'),         width:60,  align:'center', render:v=><strong style={{ color:'#1a56db' }}>{v}</strong> },
-    { field:'reason',      header:t('Reason'),       width:220, sortable:false, render:v=>reasonCell(v) },
-    { field:'appliedDate', header:t('Applied Date'), width:110, render:v=>fd(v) },
-    { field:'status',      header:t('Status'),       width:120, render:(v, row)=>(
-      <div>
+    { field:'fromDate',      header:t('From Date'),    width:110, render:v=>fd(v) },
+    { field:'toDate',        header:t('To Date'),      width:110, render:v=>fd(v) },
+    { field:'days',          header:t('Days'),         width:60,  align:'center' },
+    { field:'appliedDate',   header:t('Applied Date'), width:110, render:v=>fd(v) },
+    { field:'status',        header:t('Status'),       width:120, render:(v, row)=>(
+      <span style={{ display:'inline-flex', alignItems:'center', gap:6 }}>
         <StatusBadge status={v} />
-        {row.recommendedBy && (
-          <div style={{ fontSize:11, color:'#059669', marginTop:2 }}>
-            ✓ {getEmployeeName(row.recommendedBy)}
-          </div>
+        {v === 'pending' && row.recommendedBy && (
+          <span style={{ color:'#059669' }} title={`${t('Recommended By')}: ${getEmployeeName(row.recommendedBy)}`}>✓</span>
         )}
-      </div>
+      </span>
     )},
-    { field:'actions', header:t('Actions'), width:180, filterable:false, sortable:false,
-      render:(_, row) => {
-        const amReco     = isRecommenderFor(row.employeeId, row);
-        const amApprover = isApproverFor(row.employeeId, row) && canShowApprove(row.employeeId);
-        const canApprove = canApproveLeave(row);
-        const alreadyReco = !!row.recommendedBy;
-
-        if (row.status !== 'pending') {
-          return <span style={{ fontSize:12, color:'#9ca3af' }}>{row.status==='approved'?'✅':'❌'} {getEmployeeName(row.approvedBy)}</span>;
-        }
-        return (
-          <div style={{ display:'flex', gap:4, flexWrap:'nowrap' }}>
-            {/* Recommend button — width/height:auto overrides .dg-action-btn's
-                fixed 22x20 square (sized for the icon-only ✓/✗ buttons below),
-                which was clipping this button's actual text ("👍 Reco") down
-                to a sliver. Previously invisible only because the Reason
-                column's old unbounded width pushed this whole column off
-                the visible area, forcing a horizontal scroll to even see it. */}
-            {amReco && !alreadyReco && (
-              <button className="dg-action-btn" title="Recommend"
-                style={{ width:'auto', height:'auto', background:'#059669', color:'white', border:'none', fontSize:12, padding:'3px 8px', borderRadius:4, cursor:'pointer' }}
-                onClick={e => { e.stopPropagation(); setActionModal({ id:row.id, type:'recommend', leave:row }); setComment(''); }}>
-                👍 Reco
-              </button>
-            )}
-            {/* Approve button */}
-            {amApprover && (
-              <button className="dg-action-btn approve" title={canApprove ? t('Approve') : 'Awaiting recommendation first'}
-                disabled={!canApprove}
-                style={{ opacity: canApprove ? 1 : 0.4, cursor: canApprove ? 'pointer' : 'not-allowed' }}
-                onClick={e => { e.stopPropagation(); if (canApprove) { setActionModal({ id:row.id, type:'approve', leave:row }); setComment(''); } }}>
-                ✓
-              </button>
-            )}
-            {/* Reject button */}
-            {isApproverFor(row.employeeId, row) && (
-              <button className="dg-action-btn reject" title={t('Reject')}
-                onClick={e => { e.stopPropagation(); setActionModal({ id:row.id, type:'reject', leave:row }); setComment(''); }}>
-                ✗
-              </button>
-            )}
-            {!amReco && !isApproverFor(row.employeeId, row) && (
-              <span style={{ fontSize:11, color:'#9ca3af' }}>—</span>
-            )}
-          </div>
-        );
-      }
-    },
   ];
+  // click a row (or move with the arrow keys) to open it; click it again to close
+  const gridProps = {
+    columns,
+    toolbarRightInset: viewId ? 456 : 0,
+    onRowClick: (row) => setViewId(cur => cur === row.id ? null : row.id),
+    onFocusChange: (row) => setViewId(row.id),
+  };
+
+  // read from the live list, so the panel always shows the application's current state
+  const view = viewId ? myLeaves.find(l => l.id === viewId) : null;
+  const renderPanel = () => {
+    const open          = view.status === 'pending';
+    const approver      = isApproverFor(view.employeeId, view);
+    const canReco       = open && isRecommenderFor(view.employeeId, view) && !view.recommendedBy;
+    const canApproveBtn = open && approver && canShowApprove(view.employeeId);
+    const canReject     = open && approver;
+    const canAct        = canReco || canApproveBtn || canReject;
+    const allowed       = canApproveLeave(view);
+    const when          = (at, date) => at ? formatNepalDateTime(at, fd) : fd(date);
+    // in a portal so it sits above the pending-applications popup as well as the page
+    return createPortal(
+      <div style={{ position:'relative', zIndex:1500 }} onClick={e => e.stopPropagation()}>
+        <SidePanelShell
+          avatarPhoto={getEmployeeById(view.employeeId)?.profilePhoto}
+          avatarName={view.staffName}
+          infoLine={<InfoLine items={[
+            { label:'Staff ID',   value:view.staffId },
+            { label:'Post',       value:view.position },
+            { label:'Department', value:view.department },
+            { label:'Branch',     value:view.branch },
+          ]} />}
+          subtitle={
+            <div style={{ background:'#eff6ff', border:'1.5px solid #bfdbfe', borderRadius:8, padding:'8px 12px', marginTop:4, color:'#1e40af' }}>
+              {t('Leave')}: <strong style={{ fontSize:13.5 }}>{getLeaveTypeName(view.leaveTypeCode)}</strong>
+              <span style={{ marginLeft:14 }}>{t('Days')}: <strong style={{ fontSize:13.5 }}>{view.days}</strong>{view.halfDay ? ' (Half Day)' : ''}</span>
+            </div>
+          }
+          statusBadge={<StatusBadge status={view.status} />}
+          onClose={() => setViewId(null)}
+          footer={<>
+            {canReco && (
+              <button style={panelBtnStyle('success')} disabled={busy} onClick={() => handleAction(view.id, 'recommend')}>👍 {t('Recommend')}</button>
+            )}
+            {canApproveBtn && (
+              <button style={{ ...panelBtnStyle('success'), opacity: allowed ? 1 : 0.4, cursor: allowed ? 'pointer' : 'not-allowed' }}
+                disabled={busy || !allowed} title={allowed ? '' : 'Awaiting recommendation first'}
+                onClick={() => handleAction(view.id, 'approve')}>✓ {t('Approve')}</button>
+            )}
+            {canReject && (
+              <button style={panelBtnStyle('danger')} disabled={busy} onClick={() => handleAction(view.id, 'reject')}>✗ {t('Reject')}</button>
+            )}
+            {!canAct && (
+              <button style={panelBtnStyle()} onClick={() => setViewId(null)}>{t('Close')}</button>
+            )}
+          </>}
+        >
+          <SectionLabel>🗓️ {t('Application Details')}</SectionLabel>
+          <DRowPair
+            left={{ icon:'📆', label:t('From Date'), value:fd(view.fromDate) }}
+            right={{ icon:'📆', label:t('To Date'),  value:fd(view.toDate) }}
+          />
+          <DRow icon="🗓️" label={t('Applied Date')} value={fd(view.appliedDate)} />
+          <DRowBox icon="📝" label={t('Reason')} value={view.reason} />
+
+          {(view.recommendedBy || view.approvedBy) && (
+            <div style={{ marginTop:16 }}>
+              <SectionLabel color="#059669">✅ {t('Recommendation & Approval Details')}</SectionLabel>
+              {view.recommendedBy && (
+                <DRow icon="👍" label={t('Recommended By')} value={`${getEmployeeName(view.recommendedBy)} · ${when(view.recommendedAt, view.recommendedDate)}`} />
+              )}
+              <DRowBox icon="💭" label={t('Recommend Comment')} value={view.recommendComment} bg="#f0fdf4" border="#bbf7d0" color="#059669" />
+              {view.approvedBy && (
+                <DRow icon="✅" label={view.status === 'rejected' ? t('Rejected By') : t('Approved By')}
+                  value={`${getEmployeeName(view.approvedBy)} · ${when(view.approvedAt, view.approvedDate)}`} />
+              )}
+            </div>
+          )}
+          <DRowBox icon="🗨️" label={t('Comment')} value={view.comment} bg="#f9fafb" border="#e5e7eb" color="#374151" />
+
+          {canAct && (
+            <div className="form-group" style={{ marginTop:16 }}>
+              <label className="form-label">{t('Remarks')} ({t('Optional')})</label>
+              <textarea className="form-control" rows={3} placeholder={t('Enter comment')}
+                value={comment} onChange={e => setComment(e.target.value)} />
+            </div>
+          )}
+        </SidePanelShell>
+      </div>,
+      document.body
+    );
+  };
 
   return (
     <div className={embedded ? '' : 'page-container'}>
@@ -290,7 +323,7 @@ const LeaveApproval = ({ embedded = false } = {}) => {
               <button className="modal-close" onClick={() => setShowPending(false)}>✕</button>
             </div>
             <div className="modal-body">
-              <DataGrid columns={columns} data={pendingLeaves} defaultPageSize={10}
+              <DataGrid {...gridProps} data={pendingLeaves} defaultPageSize={10}
                 showSearch={true} searchPlaceholder={t("Search")+"..."} compact={true} />
             </div>
             <div className="modal-footer">
@@ -301,70 +334,10 @@ const LeaveApproval = ({ embedded = false } = {}) => {
       )}
 
       {/* Full grid */}
-      <DataGrid columns={columns} data={embedded ? pendingLeaves : allLeaves} defaultPageSize={10}
-        showSearch={true} searchPlaceholder={t('Search')+'...'} title={t('Leave Applications')} compact={true}
-        onRowClick={row => setSelectedReason(row.reason)} />
+      <DataGrid {...gridProps} data={embedded ? pendingLeaves : allLeaves} defaultPageSize={10}
+        showSearch={true} searchPlaceholder={t('Search')+'...'} title={t('Leave Applications')} compact={true} />
 
-      {/* Full Reason text — the grid's own Reason column is truncated to keep
-          the table from needing a horizontal scrollbar. Clicking a row
-          "selects" it (defaults to the first row so this is never empty);
-          hovering any row's Reason cell temporarily previews that row's
-          text here instead, reverting to the selection once the pointer
-          leaves. Same convention as Missing Attendance Requests. */}
-      {(() => {
-        const shown = hoverReason ?? selectedReason;
-        return (
-          <div style={{ marginTop: 12, background: '#fff', border: '1px solid #e5e7eb', borderRadius: 8,
-            padding: '10px 14px', minHeight: 40, fontSize: 13, color: shown ? '#374151' : '#9ca3af' }}>
-            <strong style={{ color: '#374151', marginRight: 6 }}>{t('Reason')}:</strong>
-            {shown || t('No applications to show.')}
-          </div>
-        );
-      })()}
-
-      {/* Action Modal */}
-      {actionModal && (
-        <div className="modal-overlay">
-          <div className="modal modal-sm" onClick={e => e.stopPropagation()}>
-            <div className="modal-header">
-              <h2>
-                {actionModal.type === 'recommend' ? `👍 Recommend`
-                  : actionModal.type === 'approve' ? `✅ ${t('Approve')}`
-                  : `❌ ${t('Reject')}`} — {t('Leave Application')}
-              </h2>
-              <button className="modal-close" onClick={() => setActionModal(null)}>✕</button>
-            </div>
-            <div className="modal-body">
-              <div style={{ background:'#f9fafb', borderRadius:8, padding:12, marginBottom:14, fontSize:13 }}>
-                <div style={{ fontWeight:700, color:'#111827' }}>{getEmployeeName(actionModal.leave.employeeId)}</div>
-                <div style={{ color:'#374151', marginTop:2 }}>{getLeaveTypeName(actionModal.leave.leaveTypeCode)} · {actionModal.leave.days} {t('Days')}</div>
-                <div style={{ color:'#374151' }}>{actionModal.leave.fromDate} – {actionModal.leave.toDate}</div>
-                {actionModal.leave.reason && <div style={{ color:'#6b7280', marginTop:4 }}>{actionModal.leave.reason}</div>}
-                {actionModal.leave.recommendedBy && (
-                  <div style={{ marginTop:6 }}>
-                    <RecoTag name={getEmployeeName(actionModal.leave.recommendedBy)} />
-                  </div>
-                )}
-              </div>
-              <div className="form-group">
-                <label className="form-label">{t('Comment')} ({t('Optional')})</label>
-                <textarea className="form-control" rows={3} placeholder={t('Enter comment')}
-                  value={comment} onChange={e => setComment(e.target.value)} />
-              </div>
-            </div>
-            <div className="modal-footer">
-              <button className="btn btn-outline" onClick={() => setActionModal(null)}>{t('Cancel')}</button>
-              <button
-                className={`btn ${actionModal.type === 'recommend' ? 'btn-success'
-                  : actionModal.type === 'approve' ? 'btn-success' : 'btn-danger'}`}
-                onClick={handleAction}>
-                {actionModal.type === 'recommend' ? '👍 Confirm Recommendation'
-                  : actionModal.type === 'approve' ? `✅ ${t('Approve')}` : `❌ ${t('Reject')}`}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      {view && renderPanel()}
 
       {toast && (
         <div className="toast-container">

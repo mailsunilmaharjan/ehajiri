@@ -809,7 +809,7 @@ const ZKTecoAccessTab = ({ L, language, showToast, areas }) => {
           <div style={{ position:'absolute', top:'100%', left:0, right:0, zIndex:20, background:'white',
             border:'1px solid #d1d5db', borderRadius:6, maxHeight:220, overflowY:'auto', boxShadow:'0 4px 12px rgba(0,0,0,.1)' }}>
             {options.map(o => (
-              <label key={o.value} style={{ display:'flex', alignItems:'center', gap:8, padding:'7px 10px', fontSize:13, cursor:'pointer' }}
+              <label className="dd-row" key={o.value} style={{ display:'flex', alignItems:'center', gap:8, padding:'7px 10px', fontSize:13, cursor:'pointer' }}
                 onMouseDown={e=>e.preventDefault()} onClick={()=>toggle(o.value)}>
                 <input type="checkbox" checked={values.includes(o.value)} readOnly style={{ accentColor:'#1a56db' }} />
                 {o.label}

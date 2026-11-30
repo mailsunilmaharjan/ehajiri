@@ -733,3 +733,9 @@ button.btn-print:disabled, button.btn-export:disabled { opacity: .55; }
   background: var(--ui-modal-foot-bg, #f8fafc) !important; border-top: 1px solid var(--ui-modal-line, #e2e8f0) !important;
   padding: 12px 20px !important; border-radius: 0 0 var(--ui-modal-radius, 16px) var(--ui-modal-radius, 16px);
 }
+
+/* ── Drop-down lists: the row under the mouse is bold. Custom lists mark each row  className="dd-row";
+   the shared pickers and every plain <select> use these same components. ── */
+.dd-row:hover, .dd-row:hover *,
+.acsel-list li:hover, .acsel-list li:hover *,
+.bsd-list li:hover, .bsd-list li:hover * { font-weight: 700 !important; }

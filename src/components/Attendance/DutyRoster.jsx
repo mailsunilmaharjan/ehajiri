@@ -457,7 +457,7 @@ const MultiShiftDropdown = ({ shifts, value, onChange }) => {
               // shift list below it, only when both are actually present.
               const isFirstNonOff = idx === firstNonOffIdx && firstNonOffIdx > 0;
               return (
-                <label key={s.id} ref={el => itemRefs.current[idx] = el}
+                <label className="dd-row" key={s.id} ref={el => itemRefs.current[idx] = el}
                   onClick={e => e.stopPropagation()}
                   onMouseEnter={() => setActiveIndex(idx)}
                   style={{ padding: '8px 12px', cursor: 'pointer', fontSize: 12,
@@ -930,7 +930,7 @@ const CreateDeptRosterModal = ({ employees, shifts, currentUser, onClose, onSave
               <div style={{ maxHeight: 200, overflowY: 'auto' }}>
                 {visible.length === 0 && <div style={{ padding: 12, textAlign: 'center', fontSize: 12.5, color: '#9ca3af' }}>No staff found</div>}
                 {visible.map(e => (
-                  <label key={e.id} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '5px 10px', borderBottom: '1px solid #f3f4f6', fontSize: 12.5, cursor: 'pointer' }}>
+                  <label className="dd-row" key={e.id} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '5px 10px', borderBottom: '1px solid #f3f4f6', fontSize: 12.5, cursor: 'pointer' }}>
                     <input type="checkbox" checked={!skipped.has(e.id)} onChange={() => toggle(e.id)} />
                     <Avatar photo={e.profilePhoto} name={e.fullName} size={22} />
                     <span style={{ fontWeight: 600, color: '#1f2937' }}>{e.fullName}</span>

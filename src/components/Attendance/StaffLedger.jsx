@@ -133,7 +133,7 @@ const StaffSelect = ({ employees, value, onChange }) => {
               const stripeBg = idx % 2 === 0 ? '#fff' : '#fafafa';
               const sub      = [e.employeeId, e.position].filter(Boolean).join(' - ');
               return (
-                <div key={e.id}
+                <div className="dd-row" key={e.id}
                   onMouseDown={ev=>{ ev.preventDefault(); onChange(String(e.id)); setOpen(false); setSearch(''); }}
                   style={{ display:'flex', alignItems:'center', gap:10, padding:'5px 14px',
                     cursor:'pointer', background:active?'#eff6ff':stripeBg,

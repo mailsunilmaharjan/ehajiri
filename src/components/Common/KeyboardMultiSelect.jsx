@@ -56,7 +56,7 @@ const KeyboardMultiSelect = ({ label, options = [], values = [], onChange }) => 
           <div style={{ padding:'8px 10px', fontSize:12, color:'#9ca3af' }}>No options</div>
         )}
         {options.map((opt, i) => (
-          <label key={opt}
+          <label className="dd-row" key={opt}
             ref={el => itemRefs.current[i] = el}
             onMouseEnter={() => setHighlight(i)}
             onClick={() => toggle(opt)}

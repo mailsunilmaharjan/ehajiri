@@ -274,7 +274,7 @@ const ReadingPane = ({ msg, folder, onDelete, onReply, customFolders = [], onMov
                       </div>
                     )}
                     {folderOptions.map(f => (
-                      <div key={f.id}
+                      <div className="dd-row" key={f.id}
                         onClick={() => { onMove(msg, f.id); setFolderMenu(false); }}
                         style={{ padding: f.sub ? '6px 10px 6px 26px' : '6px 10px', borderRadius: 6,
                           fontSize: 12.5, cursor: 'pointer',

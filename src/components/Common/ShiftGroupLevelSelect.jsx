@@ -118,7 +118,7 @@ const ShiftGroupLevelSelect = ({
             const childLevels = levels.filter(l => l.group_id === g.id);
             return (
               <div key={val}>
-                <div style={{ display:'flex', alignItems:'center', gap:6, padding:'7px 8px',
+                <div className="dd-row" style={{ display:'flex', alignItems:'center', gap:6, padding:'7px 8px',
                   fontSize:13, cursor:'pointer', background:'#faf5ff' }}
                   onMouseDown={e => e.preventDefault()}>
                   <span onClick={() => toggleExpand(g.id)}
@@ -135,7 +135,7 @@ const ShiftGroupLevelSelect = ({
                   // Checked if picked individually, OR because the whole group is selected.
                   const lChecked = checked || values.includes(String(l.id));
                   return (
-                    <label key={l.id} style={{ display:'flex', alignItems:'center', gap:8,
+                    <label className="dd-row" key={l.id} style={{ display:'flex', alignItems:'center', gap:8,
                       padding:'6px 8px 6px 34px', fontSize:13, cursor:'pointer' }}
                       onMouseDown={e => e.preventDefault()}
                       onClick={() => toggleChildLevel(l)}>
@@ -150,7 +150,7 @@ const ShiftGroupLevelSelect = ({
           {ungroupedLevels.map(l => {
             const checked = values.includes(String(l.id));
             return (
-              <label key={l.id} style={{ display:'flex', alignItems:'center', gap:8, padding:'7px 10px',
+              <label className="dd-row" key={l.id} style={{ display:'flex', alignItems:'center', gap:8, padding:'7px 10px',
                 fontSize:13, cursor:'pointer' }}
                 onMouseDown={e => e.preventDefault()}
                 onClick={() => toggleValue(String(l.id))}>

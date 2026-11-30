@@ -13,6 +13,8 @@ import { getNepalTodayISO } from '../../utils/dateUtils.js';
 import useRecoApproval from '../../hooks/useRecoApproval.js';
 import useLeaveOpening from '../../hooks/useLeaveOpening.js';
 import { countLeaveDays } from '../../utils/holidayScope.js';
+import LeaveBalanceTag from './LeaveBalanceTag.jsx';
+import { leaveBalanceByType } from '../../utils/leaveBalance.js';
 import AlertPopup, { alertFromSaveError } from '../Common/AlertPopup.jsx';
 import { makeDateFormatter } from '../../utils/dateUtils.js';
 
@@ -62,7 +64,7 @@ const LeaveApplyModal = () => {
   useEffect(() => { if (isOpen) refreshSettings(); }, [isOpen]);
   const {
     filteredLeaves: leaves, addLeave,
-    leaveTypes, getLeaveBalance, refreshLeaveBalances,
+    leaveTypes, leaveBalances, getLeaveBalance, refreshLeaveBalances,
     employees: allEmployees,
   } = useData();
 
@@ -98,38 +100,14 @@ const LeaveApplyModal = () => {
     ltConfigs.find(lt => lt.shortName === form.leaveTypeCode),
   [ltConfigs, form.leaveTypeCode]);
 
-  /* ── Balance from Leave Calculation's saved opening figures, for current fiscal year ──
-     prevYear + currYear - usedDays for each leave type config.
-     Falls back to the old leaveBalances system if opening data is unavailable.        */
-  const balance = useMemo(() => {
-    try {
-      const defaultFY = (settings.fiscalYears || []).find(f => f.isDefault) || (settings.fiscalYears || [])[0];
-      if (!defaultFY || !currentUser?.id) return getLeaveBalance(currentUser?.id);
-
-      const fyId         = String(defaultFY.id);
-      const prevKey      = 'prev_' + fyId;
-      const empId        = String(activeUser.id);
-
-      const result = {};
-      ltConfigs.forEach(lt => {
-        const prevYear = Number(leaveOpening[prevKey]?.[empId]?.[lt.shortName] ?? 0);
-        const currYear = Number(leaveOpening[fyId]?.[empId]?.[lt.shortName]    ?? 0);
-        const used     = (leaves || [])
-          .filter(l => String(l.employeeId) === empId
-                    && l.leaveTypeCode === lt.shortName
-                    && (l.status === 'approved' || l.status === 'pending'))
-          .reduce((s, l) => s + Number(l.days || 0), 0);
-        // Server-side credits (e.g. OT-to-leave grants from the Overtime
-        // Approval page) live in leave_balances, not the opening/used math
-        // above — add them in so a granted day actually shows up here.
-        const credited = Number(getLeaveBalance(empId)?.[lt.shortName] || 0);
-        result[lt.shortName] = Math.max(0, prevYear + currYear + credited - used);
-      });
-      return result;
-    } catch {
-      return getLeaveBalance(activeUser?.id);
-    }
-  }, [settings.fiscalYears, activeUser?.id, ltConfigs, leaves, getLeaveBalance, leaveOpening]);
+  /* ── Balance for the current fiscal year (utils/leaveBalance.js).
+     Falls back to the old leaveBalances system if no fiscal year is configured. */
+  const balanceInfo = useMemo(() =>
+    leaveBalanceByType({ settings, opening: leaveOpening, leaves, leaveBalances, empId: activeUser?.id }),
+  [settings, leaveOpening, leaves, leaveBalances, activeUser?.id]);
+  const balance = useMemo(() => (balanceInfo
+    ? Object.fromEntries(Object.entries(balanceInfo).map(([code, b]) => [code, b.available]))
+    : getLeaveBalance(activeUser?.id)), [balanceInfo, getLeaveBalance, activeUser?.id]);
 
   /* ── Reco/Approval, live from the API (useRecoApproval above) ── */
   const getMyRecoApproval = useCallback(() => ({
@@ -423,7 +401,7 @@ const LeaveApplyModal = () => {
                 onChange={v => handleChange('leaveTypeCode', v)}
                 placeholder="— Select Leave Type —"
                 options={ltConfigs.map(lt => ({ value: lt.shortName, label: lt.name,
-                  sub: `${balance[lt.shortName] || 0} days remaining` }))} />
+                  right: <LeaveBalanceTag info={balanceInfo?.[lt.shortName] || { available: balance[lt.shortName] }} /> }))} />
               <Err msg={errors.leaveTypeCode} />
               {ltc && (
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5, marginTop: 6 }}>
