@@ -1095,7 +1095,7 @@ const LeavePanel = () => {
         );
       })()}
 
-      <DataGrid columns={columns} data={displayLeaves} extraSearchFields={['searchText']} searchOnlyExtraFields defaultPageSize={20} pageSizeOptions={[5, 10, 20, 50, 100]} showSearch searchPlaceholder={t('Search') + '...'}
+      <DataGrid columns={columns} data={displayLeaves.map(l => (l.ownDays != null ? { ...l, days: l.ownDays } : l))} extraSearchFields={['searchText']} searchOnlyExtraFields defaultPageSize={20} pageSizeOptions={[5, 10, 20, 50, 100]} showSearch searchPlaceholder={t('Search') + '...'}
         showFilterButton={false}
         toolbarRightInset={viewLeave ? 456 : 0}
         onRowClick={row => setViewLeave(v => v?.id === row.id ? null : row)}
