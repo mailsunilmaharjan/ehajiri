@@ -390,7 +390,7 @@ const LeaveReports = () => {
       rows: recordRows.map((l, i) => [
         i + 1, getEmployeeById(l.employeeId)?.employeeId || '', getEmployeeName(l.employeeId),
         getLeaveLabel(l.leaveTypeCode), l.isManual ? L('म्यानुअल', 'Manual') : L('आवेदन', 'Application'),
-        fd(l.fromDate), fd(l.toDate), l.days, fd(l.appliedDate), L('स्वीकृत', 'Approved'),
+        fd(l.fromDate), fd(l.toDate), l.ownDays ?? l.days, fd(l.appliedDate), L('स्वीकृत', 'Approved'),
         namesWithPostFor(l.employeeId, 'reco'), namesWithPostFor(l.employeeId, 'approval'),
       ]),
     };
@@ -437,7 +437,7 @@ const LeaveReports = () => {
     const rows = [
       ['Staff', getEmployeeName(viewLeave.employeeId)],
       ['Leave Type', getLeaveLabel(viewLeave.leaveTypeCode)],
-      ['Days', viewLeave.days],
+      ['Days', (viewLeave.ownDays ?? viewLeave.days)],
       ['From Date', fd(viewLeave.fromDate)],
       ['To Date', fd(viewLeave.toDate)],
       ['Applied Date', fd(viewLeave.appliedDate)],
@@ -489,7 +489,7 @@ const LeaveReports = () => {
         <td style="${cell}"><strong>${total}</strong></td>
         <td style="${cell}">${usedApproved}</td>
         <td style="${cell}"><strong>${balance}</strong></td>
-        <td style="${cell}${isThisType ? 'color:#1e40af;font-weight:700;' : ''}">${isThisType ? viewLeave.days : ''}</td>
+        <td style="${cell}${isThisType ? 'color:#1e40af;font-weight:700;' : ''}">${isThisType ? (viewLeave.ownDays ?? viewLeave.days) : ''}</td>
       </tr>`;
     }).join('');
 
@@ -784,7 +784,7 @@ const LeaveReports = () => {
             right={{ icon: '📆', label: L('मिति सम्म', 'To Date'),   value: fd(viewLeave.toDate) }}
           />
           <DRow icon="🗓️" label={L('आवेदन मिति', 'Applied Date')} value={fd(viewLeave.appliedDate)} />
-          <DRow icon="🔢" label={L('दिन', 'Days')} value={viewLeave.days} />
+          <DRow icon="🔢" label={L('दिन', 'Days')} value={viewLeave.ownDays ?? viewLeave.days} />
           <DRowBox icon="💬" label={L('कारण', 'Reason')} value={viewLeave.reason} />
           {viewLeave.comment && (
             <DRowBox icon="🗨️" label={L('टिप्पणी', 'Comment')} value={viewLeave.comment} bg="#f9fafb" border="#e5e7eb" color="#374151" />

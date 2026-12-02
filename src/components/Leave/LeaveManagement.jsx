@@ -127,7 +127,7 @@ const LeaveManagement = () => {
 
       <DataGrid
         columns={columns}
-        data={displayLeaves}
+        data={displayLeaves.map(l => (l.ownDays != null ? { ...l, days: l.ownDays } : l))}
         defaultPageSize={10}
         showSearch={true}
         searchPlaceholder={t('Search') + '...'}

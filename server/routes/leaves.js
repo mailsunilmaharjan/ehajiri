@@ -305,7 +305,7 @@ router.get('/', async (req, res) => {
       ? await pool.query('SELECT * FROM leaves WHERE employee_id = ANY($1) ORDER BY id', [ids])
       : await pool.query('SELECT * FROM leaves ORDER BY id');
     const extras = await leaveSandwichExtras(rows);
-    res.json(rows.map(r => { const l = toLeave(r); const x = extras.get(r.id); if (x) { l.sandwichDays = x; l.days = Number(l.days) + x; } return l; }));
+    res.json(rows.map(r => { const l = toLeave(r); l.ownDays = Number(l.days); const x = extras.get(r.id); if (x) { l.sandwichDays = x; l.days = Number(l.days) + x; } return l; }));
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
